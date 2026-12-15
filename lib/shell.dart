@@ -125,8 +125,13 @@ extension Shell on _DeskState {
       option('Vault', K.inventory_2_outlined),
       option('Verify', K.verified_outlined),
       option('Monitor', K.radar),
+      if (!chat) ...[const PopupMenuDivider(), option('Guide', K.book)],
     ],
     (v) {
+      if (v == 'Guide') {
+        guard(openGuide);
+        return;
+      }
       nav(v == 'Sign work' ? 'Sign' : v);
     },
     Padding(
@@ -341,6 +346,15 @@ extension Shell on _DeskState {
                               )
                             : const SizedBox.shrink(),
                       ),
+                      if (chat)
+                        Tooltip(
+                          message: 'Origon guide · F1',
+                          child: TextButton.icon(
+                            onPressed: () => guard(openGuide),
+                            icon: const Icon(K.book, color: soft, size: 16),
+                            label: txt('Guide', color: soft, size: 13),
+                          ),
+                        ),
                       if (full) ...[
                         signedButton(viewing!),
                         chatOptions(viewing!),

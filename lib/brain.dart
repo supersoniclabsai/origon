@@ -167,6 +167,12 @@ class Doc {
   late final String name = path.split('/').last,
       ext = name.split('.').last.toLowerCase();
   late final bool markdown = ['md', 'mdx', 'markdown'].contains(ext);
+  late final List<String> pendingTasks = markdown
+      ? RegExp(
+          r'^[ \t]*[-*] \[ \][ \t]+(.+)',
+          multiLine: true,
+        ).allMatches(text).take(12).map((m) => lineOf(m[1]!, 240)).toList()
+      : const [];
   late final String title = markdown
       ? (meta('title') ??
             RegExp(

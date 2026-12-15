@@ -510,6 +510,7 @@ extension ChatInterface on _DeskState {
             ),
           ),
           composer(),
+          suggestions(),
           Center(
             child: Tooltip(
               message: autoTime

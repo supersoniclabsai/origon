@@ -1,12 +1,14 @@
-# Origon 2.3
+# Origon 2.4
 
 Origon is a local Flutter workspace for coding agents, project research and signed records. See [the desktop guide](Origon-Guide.md) to try it. All executable targets use Dart AOT, native window hosts and a small C library. There is no browser runtime or required cloud account.
 
 ## Code
 
+- `lib/start.dart` renders the bundled desktop guide and chooses draft prompts from local project state. A suggestion never calls a provider. The composer shows any attached excerpts before the user sends them.
+
 - `lib/practice.dart` adds engineering defaults to signed project prompts. Explicit requests and project instructions guide design decisions. The Concise skill informed the documentation rules. Origon leaves project instructions in place.
 - `lib/versioning.dart` uses the Git executable and a temporary index. It checks the branch, paths, staging area and patch before committing. It keeps hooks enabled. The agent reports its own checks. Origon does not execute commands from a model response.
-- `lib/changes.dart` reads file statistics and parses patches. `lib/change_ui.dart` renders the file comparison and history. See [Save and review changes](Origon-Guide.md#save-and-review-changes).
+- `lib/changes.dart` reads file statistics and parses patches. `lib/change_ui.dart` renders the file comparison and history. See [Save and review changes](Origon-Guide.md#git-and-version-history).
 
 - `lib/notebook.dart` and `lib/session.dart` provide device-local draft persistence, scaling and background timestamp retries. The desktop entry point enables the time service. Tests use a disconnected widget by default. Verified evidence is attached to the exact event hash under the write queue, even when a new reply has arrived.
 - `lib/context_ui.dart` manages reference transfers. `lib/prose.dart` uses a local Markdown syntax tree for replies and previews.

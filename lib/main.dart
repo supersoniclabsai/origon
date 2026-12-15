@@ -26,6 +26,7 @@ part 'project_ui.dart';
 part 'shell.dart';
 part 'chat_ui.dart';
 part 'change_ui.dart';
+part 'start.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1969,6 +1970,9 @@ class _DeskState extends State<Desk> {
         ),
         child: CallbackShortcuts(
           bindings: {
+            if (!locked)
+              const SingleActivator(LogicalKeyboardKey.f1): () =>
+                  guard(openGuide),
             for (final k in [
               LogicalKeyboardKey.equal,
               LogicalKeyboardKey.numpadAdd,
@@ -2018,31 +2022,34 @@ class _DeskState extends State<Desk> {
               ): () =>
                   guard(pickProject),
           },
-          child: Listener(
-            onPointerDown: (_) => lastActivity = DateTime.now(),
-            onPointerSignal: (_) => lastActivity = DateTime.now(),
-            child: Stack(
-              children: [
-                Positioned.fill(child: screen),
-                if (busy != null) ...[
-                  const ModalBarrier(
-                    dismissible: false,
-                    color: Color(0x661e1f22),
-                  ),
-                  Center(
-                    child: box(
-                      horizontal([
-                        const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        label(busy!),
-                      ]),
-                      pad: 20,
+          child: FocusScope(
+            autofocus: true,
+            child: Listener(
+              onPointerDown: (_) => lastActivity = DateTime.now(),
+              onPointerSignal: (_) => lastActivity = DateTime.now(),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: screen),
+                  if (busy != null) ...[
+                    const ModalBarrier(
+                      dismissible: false,
+                      color: Color(0x661e1f22),
                     ),
-                  ),
+                    Center(
+                      child: box(
+                        horizontal([
+                          const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          label(busy!),
+                        ]),
+                        pad: 20,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

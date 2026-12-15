@@ -1,7 +1,7 @@
 name: origon
 description: Local signatures, reproducible run records and evidence for AI-assisted projects.
 publish_to: none
-version: 2.3.0+5
+version: 2.4.0+6
 environment:
   sdk: ^3.10.0
 dependencies:
@@ -21,6 +21,7 @@ flutter:
   uses-material-design: true
   assets:
     - Resources/freetsa.pem
+    - Origon-Guide.md
   fonts:
     - family: Keyline
       fonts:
