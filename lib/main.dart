@@ -20,6 +20,9 @@ import 'notebook.dart';
 import 'prose.dart';
 import 'practice.dart';
 import 'versioning.dart';
+import 'provenance.dart';
+import 'visual_match.dart';
+part 'proof_ui.dart';
 part 'session.dart';
 part 'context_ui.dart';
 part 'project_ui.dart';
@@ -101,6 +104,12 @@ class _DeskState extends State<Desk> {
   final chatFocus = FocusNode();
   final approved = <String, String>{};
   late final book = Notebook(vault);
+  late final projectLog = ProjectLog(vault);
+  ProjectProof? publicProof;
+  String? selectedVersion;
+  int versionLimit = 40;
+  String? projectIssue;
+  String? failedScope;
   final replyContexts = <String, Map<String, String>>{};
   final timeQueue = <String, String>{};
   Timer? stampTimer;
@@ -294,6 +303,10 @@ class _DeskState extends State<Desk> {
       j.stop();
     }
     jobs.clear();
+    publicProof = null;
+    selectedVersion = null;
+    projectIssue = null;
+    failedScope = null;
     replyId = null;
     approved.clear();
     restoring = true;
@@ -352,6 +365,9 @@ class _DeskState extends State<Desk> {
       ScaffoldMessenger.of(context).removeCurrentSnackBar();
       saveFeedback = false;
     }
+    if (next != 'Proof') publicProof = null;
+    versionLimit = 40;
+    selectedVersion = null;
     page = next;
     viewing = record;
     external = outside;
@@ -1038,8 +1054,15 @@ class _DeskState extends State<Desk> {
         request: req,
         response: res,
       );
+      if (agents.containsKey(name) && job.edit && job.folder.isNotEmpty) {
+        await autoVersion(job.folder, 'agent', result);
+        vault.check(token);
+      }
       if (viewing?.id == r.id) {
-        viewing = result;
+        viewing = vault.entries.firstWhere(
+          (e) => e.id == r.id,
+          orElse: () => result,
+        );
       } else {
         if (page != 'Project' || dockId != result.id)
           toast('Completed · ${result.title}');
@@ -1152,12 +1175,28 @@ class _DeskState extends State<Desk> {
   }
 
   Future<void> verifyFile() async {
+    final generation = vault.generation;
     final selected = (await pickFiles()).firstOrNull;
-    if (selected == null) return;
+    if (selected == null || !mounted || locked) return;
     final file = File(selected);
     demand(await file.length() < 64000000, 'Choose a smaller JSON file.');
     final Obj obj = jsonDecode(await file.readAsString());
     if (obj.containsKey('payload')) {
+      if (jsonDecode(obj['payload'])['format'] == projectFormat) {
+        final cert = vault.cert;
+        busy = 'Checking signatures';
+        redraw();
+        try {
+          final proof = await Isolate.run(() => ProjectProof(obj, cert));
+          if (!mounted || locked || generation != vault.generation) return;
+          publicProof = proof;
+          nav('Proof');
+        } finally {
+          busy = null;
+          redraw();
+        }
+        return;
+      }
       await verified(inspectReceipt(obj, vault.cert));
       return;
     }
@@ -1691,17 +1730,24 @@ class _DeskState extends State<Desk> {
   }
 
   Widget archive() {
-    final items = vault.entries.where(
-      (r) =>
-          search.isEmpty ||
-          r.rows.any(
-            (row) =>
-                '${r.title} ${row['text']} ${row['provider']} ${projectName(r)}'
-                    .toLowerCase()
-                    .contains(search),
-          ) ||
-          r.events.any((e) => marker(e).toLowerCase().contains(search)),
-    );
+    final visibleSeries = <String>{};
+    final items = vault.entries
+        .where(
+          (r) =>
+              search.isEmpty ||
+              r.rows.any(
+                (row) =>
+                    '${r.title} ${row['text']} ${row['provider']} ${projectName(r)}'
+                        .toLowerCase()
+                        .contains(search),
+              ) ||
+              r.events.any((e) => marker(e).toLowerCase().contains(search)),
+        )
+        .where(
+          (r) =>
+              !isVersion(r) || visibleSeries.add(contextOf(r.first)['series']),
+        )
+        .toList();
     return vertical([
       heading(
         'Vault',
@@ -1725,20 +1771,27 @@ class _DeskState extends State<Desk> {
     ]);
   }
 
-  Widget recordLink(Signed r) => linkRow(
-    r.title,
-    [
-      if (projectName(r).isNotEmpty) projectName(r),
-      if (r.first['provider'] != '') r.first['provider'],
-      pretty(r.first['date']),
-    ].join(' · '),
-    isReport(r)
-        ? K.radar
-        : r.chat
-        ? K.chat_bubble_outline
-        : K.description_outlined,
-    () => nav('Record', record: r),
-  );
+  Widget recordLink(Signed r) => isVersion(r) && r.privateIndex != null
+      ? linkRow(
+          '${projectName(r)} · Project signatures',
+          'Version ${contextOf(r.first)['number']} · ${pretty(r.first['date'])}',
+          K.fingerprint,
+          () => nav('Signatures', record: r),
+        )
+      : linkRow(
+          r.title,
+          [
+            if (projectName(r).isNotEmpty) projectName(r),
+            if (r.first['provider'] != '') r.first['provider'],
+            pretty(r.first['date']),
+          ].join(' · '),
+          isReport(r)
+              ? K.radar
+              : r.chat
+              ? K.chat_bubble_outline
+              : K.description_outlined,
+          () => nav('Record', record: r),
+        );
   Widget monitor() {
     return vertical([
       heading('Monitor', ifBusy()),
@@ -1836,7 +1889,7 @@ class _DeskState extends State<Desk> {
   Widget verifyView() => vertical([
     heading('Verify'),
     linkRow(
-      'Open signed JSON or receipt',
+      'Open certificate, signed JSON or receipt',
       'Verify signatures and any attached timestamps',
       K.upload_file_outlined,
       () => guard(verifyFile),

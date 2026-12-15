@@ -277,6 +277,8 @@ extension WorkspaceUI on _DeskState {
             event: record.hash,
             active: () => mounted && autoGit && generation == vault.generation,
           );
+    final captured = await autoVersion(git.folder, 'editor', record);
+    if (!captured || generation != vault.generation) return;
     final feedback = git.issue == null
         ? gitCaption(outcome)
         : 'Uncommitted · ${git.issue}';

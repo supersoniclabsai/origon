@@ -1,8 +1,14 @@
-# Origon 2.4
+# Origon 2.5
 
 Origon is a local Flutter workspace for coding agents, project research and signed records. See [the desktop guide](Origon-Guide.md) to try it. All executable targets use Dart AOT, native window hosts and a small C library. There is no browser runtime or required cloud account.
 
+## Project signatures
+
+See [Project signatures](Project-signatures.md) for the evidence format, trust assumptions, design references and a reproducible signed example. Use 2.5 or later to preserve the private project index when writing a vault.
+
 ## Code
+
+- `lib/provenance.dart` handles project versions and selective file proofs. `lib/visual_match.dart` supports local image comparisons. `lib/proof_ui.dart` presents signing, disclosure and verification.
 
 - `lib/start.dart` renders the bundled desktop guide and chooses draft prompts from local project state. A suggestion never calls a provider. The composer shows any attached excerpts before the user sends them.
 

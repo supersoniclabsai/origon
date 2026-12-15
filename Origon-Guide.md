@@ -60,6 +60,40 @@ The index is rebuilt when you open a folder and checked for changes approximatel
 
 **Settings → Use project memory** controls automatic recall. Each project uses its own folder path. If you rename or move a folder, look in **Vault** for the previous records.
 
+## Sign a project
+
+1. Open a trusted folder. Select its name in the sidebar and choose **Project signatures**.
+2. Select **Sign project** or **Sign version**. Optionally describe what you decided, tested or changed in **My contribution**. The statement is yours to make and stays private by default.
+3. Choose a version to see its fingerprint, time and file changes. Use the fingerprint icon for the key, Git revision and previous event. A FreeTSA time is independently verified. Device time comes from the computer.
+4. Choose **Compare folder** to find added, missing or edited files. **Check file** looks for a copy, including a renamed one.
+
+Origon signs a new version after successful editor saves and completed local agent edit sessions when the covered files or Git revision change. A new statement also creates a version. To include changes made outside Origon, sign a version manually. Opening a folder alone does not sign it.
+
+The history records the event that triggered a snapshot. Files on disk may also contain earlier work or someone else's changes. A typed statement records the signer's account of their contribution. No typing or biometric monitoring is involved.
+
+## Share a project certificate
+
+Select a signed version and choose **Export certificate**. Save the JSON outside your project.
+
+- **Certificate only** shares the project and signing names, key, version history, counts, event fingerprints, available Git IDs and timestamps. It omits file names and file bodies.
+- **One file** adds one relative path, byte count, fingerprints and a proof that the file belongs to the signed version. **Prove one file** takes you straight to the file picker.
+- **All file names** shares paths, sizes and fingerprints of every covered file in the selected version. A recipient can compare a folder without sending it to a server.
+
+Only check **Include my contribution** if you want to publish the selected statement. Earlier statements, source files and chats stay private. File digests can reveal matches to known files. A Git ID or a repeated public key can connect separate exports.
+
+Open the JSON in **Tools → Verify**. Choose **Compare key** and paste the public key you got from the signer separately. Use **Check file** to compare a separate copy. An exact match checks bytes. Visual resemblance only suggests a possible match.
+
+A valid signature links a record to a key. The name is self-declared. A verified timestamp supports existence by that time. Neither establishes the identity behind the key, independent creation, legal ownership or an unbroken record of everything that happened.
+
+## Project coverage
+
+Each version covers eligible documents, code and media saved under the chosen folder, including supported untracked files. Common formats include Markdown, Dart, Python, office files, PDF, PNG, JPEG, WebP, WAV, MP4 and GLB. Hidden paths, symbolic links, common dependency and build directories, likely secret names and exported .origon.json files are excluded. Git ignore rules do not set coverage. Use **Prove one file** to browse the signed paths before sharing.
+
+A version supports up to 4,096 files and 512 MiB of covered data. If a scan fails, try again after saves finish or open a smaller folder. Reopen the original folder to continue its local history. A new path starts a separate history. Earlier versions stay in **Tools → Vault**. Keep an encrypted vault backup to retain the private file list.
+
+The first 32 eligible PNG, JPEG and WebP paths may also receive a local visual fingerprint. The limit per still image is 12 MiB and 24 megapixels. Flat, small or animated images may have only an exact fingerprint. Visual matches can be wrong. The comparison does not embed watermarks, identify a model or detect SynthID.
+
+
 ## Git and version history
 
 Install Git before you open a trusted project. **Settings → Automatic Git** is on by default. Origon reuses the existing repository, including one in a parent folder. If no repository exists, Origon creates one in your project folder. This step leaves existing files untracked.
@@ -122,7 +156,7 @@ Use a receipt to disclose a signed hash, key, record identifier, event count, de
 ## Verify a record
 
 1. Open **Tools → Verify**.
-2. Select **Open signed JSON or receipt**. For a signed prompt, paste it with its original footer and choose **Verify prompt**.
+2. Select **Open certificate, signed JSON or receipt**. For a signed prompt, paste it with its original footer and choose **Verify prompt**.
 3. Check the result and compare the public key through a trusted channel.
 
 You can also use the included Node verifier. A self-declared name is not identity verification. The signature attests to the signed bytes under that key. It does not establish originality, grant a patent, bind a provider, prevent training or prove that a model generated a particular answer.

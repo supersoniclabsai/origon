@@ -182,6 +182,7 @@ extension QuickStart on _DeskState {
       barrierColor: const Color(0x96000000),
       builder: (_) => _Guide(data, copy, switch (page) {
         'Record' => 'Export a receipt',
+        'Signatures' || 'Proof' => 'Sign a project',
         'Project' => 'Git and version history',
         'Memory' => 'Use project memory',
         'Brain' => 'Explore project files',

@@ -7,6 +7,7 @@ import 'package:origon/brain.dart';
 import 'package:origon/engine.dart';
 import 'package:origon/main.dart';
 import 'package:origon/practice.dart';
+import 'package:origon/provenance.dart';
 import 'visual_test.dart' show fonts;
 
 void main() {
@@ -78,7 +79,16 @@ fi
       expect(tester.takeException(), isNull);
       expect(
         git(['log', '-1', '--format=%B']),
-        contains('Origon-Event: ${vault.entries.single.hash}'),
+        contains(
+          'Origon-Event: ${vault.entries.singleWhere((r) => !isVersion(r)).hash}',
+        ),
+      );
+      final firstVersion = versionsFor(vault, state.directory).single;
+      expect(firstVersion.info['trigger'], 'editor');
+      expect(firstVersion.info['commit'], git(['rev-parse', 'HEAD']));
+      expect(
+        firstVersion.record.first['responseID'],
+        vault.entries.singleWhere((r) => !isVersion(r)).hash,
       );
       expect(git(['show', 'HEAD:upload.ts']), file.readAsStringSync().trim());
       await tester.pumpAndSettle();
@@ -147,6 +157,10 @@ fi
         contains('Origon-Event: ${chat.events.first["hash"]}'),
       );
       final sha = git(['rev-parse', 'HEAD']);
+      final edits = versionsFor(vault, state.directory);
+      expect(edits.first.info['trigger'], 'agent');
+      expect(edits.first.info['previous'], firstVersion.event);
+      expect(edits.first.record.first['responseID'], chat.hash);
       expect(chat.rows.last['responseID'], 'Committed $sha');
       expect(chat.rows.last['text'], contains(reportPrefix));
       expect(messageBody(chat.rows.last), startsWith('Uploads now time out'));

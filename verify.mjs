@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Independent, offline verification of Origon/1 JSON and signed text.
-// Usage: node verify.mjs path/to/record.json [expected-public-key-in-base64]
+// Usage: node verify.mjs path/to/record.json [expected-public-key-in-base64] [--file <path>]
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,11 +37,116 @@ function timestamp(stamp,digest) {
     console.log('Verified FreeTSA timestamp',text.match(/Time stamp: (.*)/)?.[1])
   } finally {rmSync(dir,{recursive:true,force:true})}
 }
-function checkFile(source,expected) {
+function checkProject(wrapper,data,expected,candidate) {
+  const {versions,mode,note} = data
+  assert.ok(Array.isArray(versions) && versions.length>0)
+  const pub=versions[0].publicKey
+  const sig=checker(pub,expected)
+  sig('Origon project proof v1\n'+wrapper.payload,wrapper.signature)
+  const isHash=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
+  const nonce=s=>typeof s==='string' && /^[a-f0-9]{32}$/.test(s)
+  let previous='', first, info
+  for (const [i,v] of versions.entries()) {
+    const {format,publicKey,events,seal,...other}=v
+    assert.deepEqual(other,{})
+    assert.equal(format,'origon/1')
+    assert.equal(pub,publicKey)
+    assert.equal(events.length,1)
+    const {payload,signature,stamp,hash:id,...extra}=events[0]
+    assert.deepEqual(extra,{})
+    sig('origon/1\n'+pub+'\n'+id+' '+(stamp??'-'),seal)
+    sig(payload,signature)
+    assert.equal(hash(Buffer.concat([b64(signature),Buffer.from(payload)])),id)
+    if(stamp!==undefined)timestamp(stamp,id)
+    const r=JSON.parse(payload)
+    assert.equal(r.type,'note')
+    assert.equal(r.version,1)
+    assert.equal(r.license,'Origon project v1')
+    assert.equal(r.index,0)
+    assert.equal(r.previous,'')
+    assert.deepEqual(r.files,[])
+    info=JSON.parse(r.requestID)
+    first??=info
+    assert.equal(info.format,'origon-project/1')
+    assert.equal(info.project,first.project)
+    assert.ok(nonce(info.series) && info.series===first.series)
+    assert.equal(info.number,i+1)
+    assert.equal(info.previous,previous,'Broken project history')
+    assert.ok(['editor','agent','manual'].includes(info.trigger))
+    assert.ok(info.trigger==='manual'?r.responseID==='':isHash(r.responseID))
+    assert.ok(info.commit==='' || /^([a-f0-9]{40}|[a-f0-9]{64})$/.test(info.commit))
+    assert.ok(info.decision==='' || isHash(info.decision))
+    assert.ok(isHash(info.root) && Number.isInteger(info.total) && info.total>0 && info.total<=4096)
+    previous=id
+    if (i===versions.length-1) {
+      console.log('Project',JSON.stringify(info.project),'version',info.number,'· declared signer',JSON.stringify(r.owner))
+      if(!stamp)console.log('No independently verified timestamp for this version.')
+    }
+  }
+  const leaf=f=>{
+    assert.deepEqual(Object.keys(f).sort(),['bytes','digest','name','salt',...(f.visual===undefined?[]:['visual'])])
+    assert.ok(typeof f.name==='string' && f.name.length>0 && !/[\x00-\x1f\\:]/.test(f.name))
+    assert.ok(f.name.split('/').every(n=>n && !n.startsWith('.')))
+    assert.ok(Number.isInteger(f.bytes) && f.bytes>=0 && f.bytes<=536870912)
+    assert.ok(isHash(f.digest) && nonce(f.salt) && (f.visual===undefined||nonce(f.visual)))
+    return hash(Buffer.from(['\0origon/file/1',f.salt,f.bytes,f.digest,f.visual??'-',f.name].join('\n')))
+  }
+  const pair=(a,b)=>{
+    assert.ok(isHash(a) && isHash(b))
+    return hash(Buffer.from('01'+a+b,'hex'))
+  }
+  const split=n=>2**Math.floor(Math.log2(n-1))
+  const count=note===undefined?3:4
+  let files=[]
+  if (mode==='all'){
+    files=data.files
+    assert.equal(Object.keys(data).length,count+1)
+    assert.equal(files.length,info.total)
+    for(let i=1;i<files.length;i++)assert.ok(files[i-1].name<files[i].name)
+    const tree=(start,n)=>n===1?leaf(files[start]):pair(tree(start,split(n)),tree(start+split(n),n-split(n)))
+    assert.equal(tree(0,info.total),info.root,'Manifest mismatch')
+  }else if(mode==='file'){
+    assert.equal(Object.keys(data).length,count+3)
+    assert.ok(Number.isInteger(data.index) && data.index>=0 && data.index<info.total)
+    assert.ok(Array.isArray(data.path) && data.path.length<=12)
+    let used=0
+    const inclusion=(i,n)=>{
+      if(n===1)return leaf(data.file)
+      const k=split(n)
+      if(i<k)return pair(inclusion(i,k),data.path[used++])
+      const right=inclusion(i-k,n-k)
+      return pair(data.path[used++],right)
+    }
+    assert.equal(inclusion(data.index,info.total),info.root,'Inclusion proof mismatch')
+    assert.equal(used,data.path.length)
+    files=[data.file]
+  }else {
+    assert.equal(mode,'summary')
+    assert.equal(Object.keys(data).length,count)
+  }
+  if(note!==undefined){
+    assert.ok(nonce(note.salt) && typeof note.text==='string' && note.text.trim().length>0 && note.text.length<=3000)
+    assert.equal(hash('origon/decision/1\n'+note.salt+'\n'+note.text),info.decision)
+    console.log('Signer statement',JSON.stringify(note.text))
+  }
+  if(candidate!==undefined){
+    const bytes=readFileSync(candidate), digest=hash(bytes)
+    const match=files.find(f=>f.digest===digest && f.bytes===bytes.length)
+    assert.ok(match,'The supplied file does not match a disclosed fingerprint.')
+    console.log('Exact file match',JSON.stringify(match.name))
+  }
+  console.log('Valid project certificate.',versions.length,'linked version(s). Project root',info.root)
+  console.log(files.length,'of',info.total,'file fingerprints disclosed.')
+  return pub
+}
+
+function checkFile(source,expected,candidate) {
   const root=JSON.parse(source)
   if ('payload' in root) {
     assert.deepEqual(Object.keys(root).sort(), ['payload','signature'])
     const data=JSON.parse(root.payload)
+    if(data.format==='origon-project-proof/1')return checkProject(root,data,expected,candidate)
+    assert.equal(candidate,undefined,'Choose a project certificate to compare a file.')
     assert.equal(data.format,'origon-receipt/1')
     assert.match(data.head,/^[0-9a-f]{64}$/)
     checker(data.publicKey,expected)(root.payload,root.signature)
@@ -49,6 +154,7 @@ function checkFile(source,expected) {
     console.log('Valid receipt.',data.events,'event(s). Last hash',data.head)
     return data.publicKey
   }
+  assert.equal(candidate,undefined,'Choose a project certificate to compare a file.')
   const {format,publicKey,events,seal,...extra}=JSON.parse(source)
   assert.equal(format,'origon/1')
   assert.deepEqual(extra,{})
@@ -90,10 +196,14 @@ function checkText(source,expected) {
   return m[3]
 }
 try {
-  const [filename,expected] = process.argv.slice(2)
+  const [filename,...args] = process.argv.slice(2)
+  const expected=args[0]==='--file'?undefined:args.shift()
+  if(args.length)assert.ok(args.length===2 && args[0]==='--file' && args[1],'Use --file <path> to check a disclosed fingerprint.')
+  const candidate=args[1]
   assert.ok(filename,'Usage: node verify.mjs <record.json, receipt.json or prompt.txt> [expectedPublicKey]')
   const source=readFileSync(filename,'utf8')
-  const key=source.endsWith('[/Origon]')?checkText(source,expected):checkFile(source,expected)
+  if(candidate)assert.ok(!source.endsWith('[/Origon]'),'Choose a project certificate to compare a file.')
+  const key=source.endsWith('[/Origon]')?checkText(source,expected):checkFile(source,expected,candidate)
   console.log('Public key',key)
   if(!expected)console.log('Check this key through a separate trusted channel.')
 } catch(e) {

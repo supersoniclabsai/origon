@@ -245,6 +245,7 @@ const _keys = {
 
 class Signed {
   final Obj raw;
+  Obj? privateIndex;
   final List<Obj> events;
   final List<Obj> rows = [];
   final dates = <String, String>{};
@@ -375,6 +376,7 @@ class Vault {
       for (final e in r.events)
         e['hash'] == hash ? {...e, 'stamp': base64Encode(response)} : e,
     ]);
+    updated.privateIndex = r.privateIndex;
     await _commit([for (final x in entries) x.id == id ? updated : x]);
     return updated;
   });
@@ -469,6 +471,16 @@ class Vault {
     for (final obj in inside['records']) {
       final rec = Signed(obj, cert);
       demand(rec.pub == public);
+      final Obj? index = inside['projectIndexes']?[rec.hash];
+      if (index != null) {
+        rec.privateIndex = {
+          ...index,
+          'files': [
+            for (final int i in index['files'])
+              inside['projectFiles'][i] as Obj,
+          ],
+        };
+      }
       list.add(rec);
     }
     return (salt, key, secret, inside['owner'] as String, public, list);
@@ -476,7 +488,25 @@ class Vault {
 
   Future<void> _commit(List<Signed> items) async {
     final token = generation;
+    // Keep selective disclosures in the encrypted vault, outside signed exports.
+    final fileIds = <String, int>{}, files = <Obj>[], indexes = <String, Obj>{};
+    for (final r in items) {
+      final local = r.privateIndex;
+      if (local == null) continue;
+      indexes[r.hash] = {
+        ...local,
+        'files': [
+          for (final Obj f in local['files'])
+            fileIds.putIfAbsent(f['salt'], () {
+              files.add(f);
+              return files.length - 1;
+            }),
+        ],
+      };
+    }
     final data = jsonEncode({
+      if (indexes.isNotEmpty) 'projectFiles': files,
+      if (indexes.isNotEmpty) 'projectIndexes': indexes,
       'key': base64Encode(_secret!),
       'owner': owner,
       'records': items.map((r) => r.raw).toList(),
@@ -577,6 +607,7 @@ class Vault {
     Signed? previous,
     String request = '',
     String response = '',
+    Obj? privateIndex,
   }) async {
     demand(unlocked, 'Unlock your vault.');
     demand(
@@ -621,7 +652,9 @@ class Vault {
     event['hash'] = hex(imprint(event));
     if (type == 'prompt' || type == 'copy')
       event['promptSignature'] = sign(_secret!, promptBody(entry, event, pub));
-    final result = await keep(_sealed([...?previous?.events, event]));
+    final result = await keep(
+      _sealed([...?previous?.events, event])..privateIndex = privateIndex,
+    );
     onSigned?.call(result);
     return result;
   }
@@ -645,6 +678,15 @@ Future<Obj> fingerprintFile(String name) async {
 }
 
 extension Receipt on Vault {
+  Obj projectProof(Obj data) {
+    demand(unlocked && data['format'] == 'origon-project-proof/1');
+    final payload = jsonEncode(data);
+    return {
+      'payload': payload,
+      'signature': sign(_secret!, 'Origon project proof v1\n$payload'),
+    };
+  }
+
   Obj receipt(Signed record) {
     demand(pub == record.pub && unlocked);
     final payload = canonical({
