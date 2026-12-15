@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'engine.dart';
+import 'practice.dart';
 
 String digest(String s) => sha256.convert(utf8.encode(s)).toString();
 String scope(String dir) =>
@@ -480,8 +481,21 @@ class MemoryNode {
   }
 }
 
-String stripContext(String text) =>
-    text.split('\n\n[Origon project context · ').first;
+String stripContext(String text) {
+  final body = text.endsWith('[/Origon workspace instructions]')
+      ? text.split(ruleHeader).first
+      : text;
+  return body.split('\n\n[Origon project context · ').first;
+}
+
+String messageBody(Obj row) {
+  final text = row['text'] as String;
+  if (row['type'] == 'answer' && (contextOf(row)['gitReport'] == true)) {
+    return ChangeReport.parse(text)?.answer ?? text;
+  }
+  return stripContext(text);
+}
+
 Set<String> keywords(String text) =>
     RegExp(r'[\p{L}\p{N}_-]{3,}', unicode: true)
         .allMatches(text.toLowerCase())
@@ -537,7 +551,7 @@ List<Signed> matchingNotes(List<Signed> notes, String query) {
 
 String compactHistory(List<Obj> rows, {int budget = 12000, String query = ''}) {
   final input = [
-    for (final row in rows) '${row['type']} · ${stripContext(row['text'])}',
+    for (final row in rows) '${row['type']} · ${messageBody(row)}',
   ];
   final all = input.join('\n\n');
   if (all.length <= budget) return all;

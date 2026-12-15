@@ -93,6 +93,15 @@ void main() {
       expect(state.approved.length, 1);
       await send('Second message', confirm: false);
       expect(vault.entries.single.rows.length, 4);
+      expect(
+        (await tester.runAsync(
+          () => Process.run('git', [
+            'branch',
+            '--list',
+          ], workingDirectory: folder.path),
+        ))!.stdout,
+        isEmpty,
+      );
       expect(state.reply.text, '');
       expect(find.text('Local test response'), findsNWidgets(2));
       await tester.tap(find.byTooltip('Chat options'));

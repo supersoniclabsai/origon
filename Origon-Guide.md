@@ -22,12 +22,32 @@ On Apple Silicon, open Origon.app. On Windows x64, extract the entire folder and
 ## Work with a project
 
 1. Choose **Open project** or Cmd/Ctrl+O. Click the folder name in the sidebar for **Editor**, **Project brain**, **Memory**, **Switch project** or **Close project**. Open Editor to browse project files.
-2. Open files in tabs. Cmd/Ctrl+S saves the file and signs a snapshot. Creating a file in the editor also signs it. If writing succeeds and signing fails, Origon tells you to save again. Changes by other tools or agents are only covered once you save the file in Origon. Use Preview Markdown for a rendered document and the Git comparison button for tracked changes. Closing a dirty tab needs confirmation. Save before quitting. Unsaved editor buffers live in memory. If another tool changes the file, copy your draft before reopening it. Saving replaces a file and may change filesystem metadata. Use version control.
+2. Open files in tabs. Cmd/Ctrl+S saves the file and signs a snapshot. Creating a file in the editor also signs it. If writing succeeds and signing fails, Origon tells you to save again. Changes by other tools or agents are only covered once you save the file in Origon. Use Preview Markdown for a rendered document. Closing a dirty tab needs confirmation. Save before quitting. Unsaved editor buffers live in memory. If another tool changes the file, copy your draft before reopening it. Saving replaces a file and may change filesystem metadata.
 3. In **Project brain**, open a document, follow its links, or switch to **Sources** or **Tasks**. The map follows local Markdown links, wiki links such as `[[notes/Protocol|Method]]` and some imports. Select a connected node to refocus. Select the central node to edit. Unconnected sources get a project overview. Drag or zoom the map. Use the download icon to create a Markdown index in the project root. Tasks come from Markdown checkboxes. Selecting a task opens its source line.
 4. **Add to chat** uses the selected text, or the current file when nothing is selected. In a wide window the agent can run next to your editor. On a small display a full chat opens. In a new chat, **+ → Context** lets you choose a reference budget, enter an optional title and include related files. Inspect the input preview before sending.
 5. Use **Memory** for project decisions. Update a decision to supersede an old version. The earlier signed version remains in history. Search the original text, expand grouped entries, add them to a chat or pin a reply. Memories are scoped by the canonical local folder path. A renamed or moved folder has a new scope. Reopen the original folder to see its previous scope or find the records in **Vault**.
 
 The index is rebuilt when you open a folder and checked for changes approximately every 15 seconds. It skips symbolic links, hidden paths, common build/vendor directories, unsupported formats and some conventional secret filenames. It is limited to 6,000 readable files, 48 MiB total, 1 MiB per file, 60,000 visited entries and 20 directory levels. It does not enforce every .gitignore rule. Open only trusted projects. The whole index stays local. Review suggested excerpts for secrets. A local agent may read additional files under its own permissions.
+
+## Save and review changes
+
+Install Git before you open a trusted project. **Settings → Automatic Git** is on by default. Origon reuses the existing repository, including one in a parent folder. If no repository exists, Origon creates one in your project folder. This step leaves existing files untracked.
+
+- **Editor** signs each save. Origon then commits the file if the signature succeeds.
+- **Agent defaults** asks the local agent to identify its changes and report its checks. Clear **Save checked changes to Git** to skip the commit for that turn.
+- **Review** and API chats do not trigger commits.
+
+Select **View changes** under an answer to inspect that version. Expand a file to compare the lines. Green marks additions. Red marks removals. Choose **Inline** for a single column.
+
+In the editor, select **View changes and history**. **History** lists up to 20 recent versions for this folder. **Current changes** returns to pending work.
+
+If a commit fails, the edits stay on disk. Review them before you commit them manually. Origon skips tracked files with earlier changes, excluded files and ambiguous reports. It also stops if the branch changes or a check fails.
+
+An agent can misreport a check. Review important changes yourself.
+
+Origon uses local commits and never initiates a push. Repository hooks and installed agents run with their own permissions. Each automatic commit includes an `Origon-Event` reference to the signed prompt or editor snapshot. The reference identifies a record in your vault. Git signing follows your Git configuration.
+
+If Git cannot infer an author, Origon uses `Origon <origon@localhost>` for that commit. If Git requires an explicit identity, configure your name and email first.
 
 ## Run an agent
 

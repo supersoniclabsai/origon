@@ -58,22 +58,6 @@ String? findTool(String tool) {
   return null;
 }
 
-Future<String> gitHead(String dir) async {
-  try {
-    final git = findTool('git');
-    if (git == null) return '';
-    final r = await Process.run(git, [
-      'rev-parse',
-      '--verify',
-      'HEAD',
-    ], workingDirectory: dir);
-    final s = (r.stdout as String).trim();
-    return RegExp(r'^[a-f0-9]{40,64}$').hasMatch(s) ? s : '';
-  } catch (_) {
-    return '';
-  }
-}
-
 class Job {
   final String agent, folder;
   final bool edit;

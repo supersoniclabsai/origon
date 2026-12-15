@@ -31,9 +31,7 @@ extension ContextUI on _DeskState {
                     r.title.toLowerCase().contains(search) ||
                     projectName(r).toLowerCase().contains(search) ||
                     r.rows.any(
-                      (row) => stripContext(
-                        row['text'],
-                      ).toLowerCase().contains(search),
+                      (row) => messageBody(row).toLowerCase().contains(search),
                     ),
               )
               .toList();

@@ -561,6 +561,11 @@ extension ChatInterface on _DeskState {
             gutter: gutter,
             job: job,
             onCopy: copy,
+            onGit: (id) => guard(
+              () => changes(
+                id.startsWith('Committed ') ? id.split(' ')[1] : null,
+              ),
+            ),
             onPin: (text) =>
                 guard(() => remember(text: text, key: record.title)),
           ),
@@ -600,7 +605,7 @@ class ChatTimeline extends StatefulWidget {
   final bool here;
   final Job? job;
   final double gutter;
-  final ValueChanged<String> onCopy, onPin;
+  final ValueChanged<String> onCopy, onPin, onGit;
   const ChatTimeline({
     required this.record,
     required this.here,
@@ -608,6 +613,7 @@ class ChatTimeline extends StatefulWidget {
     required this.gutter,
     required this.onCopy,
     required this.onPin,
+    required this.onGit,
     super.key,
   });
   @override
@@ -671,7 +677,14 @@ class _TimelineState extends State<ChatTimeline> {
               for (final (i, row) in r.rows.indexed)
                 ChatLine(
                   key: ValueKey(r.events[i]['hash']),
-                  text: row['text'],
+                  text: messageBody(row),
+                  git: gitCaption(row['responseID'] ?? ''),
+                  summary: contextOf(row)['changes'] is Obj
+                      ? contextOf(row)['changes'] as Obj
+                      : {},
+                  inspect: widget.here
+                      ? () => widget.onGit(row['responseID'])
+                      : null,
                   mine: row['type'] == 'prompt',
                   copy: widget.onCopy,
                   pin: widget.here ? widget.onPin : null,
@@ -701,12 +714,17 @@ class _TimelineState extends State<ChatTimeline> {
 
 class ChatLine extends StatefulWidget {
   final bool mine;
-  final String text;
+  final String text, git;
+  final Obj summary;
   final VoidCallback signed;
+  final VoidCallback? inspect;
   final ValueChanged<String> copy;
   final ValueChanged<String>? pin;
   const ChatLine({
     required this.text,
+    required this.git,
+    required this.summary,
+    required this.inspect,
     required this.mine,
     required this.signed,
     required this.copy,
@@ -724,7 +742,7 @@ class _LineState extends State<ChatLine> {
     final mine = widget.mine;
     final visible =
         active || focused || MediaQuery.accessibleNavigationOf(context);
-    final text = mine ? stripContext(widget.text) : widget.text;
+    final text = widget.text;
     const style = TextStyle(
       fontSize: 15.5,
       height: 1.55,
@@ -767,6 +785,8 @@ class _LineState extends State<ChatLine> {
                 )
               else
                 Prose(text, copy: widget.copy),
+              if (!mine && widget.git.isNotEmpty)
+                _ChangeCard(widget.git, widget.summary, widget.inspect),
               IgnorePointer(
                 ignoring: !visible,
                 child: AnimatedOpacity(

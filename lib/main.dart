@@ -18,11 +18,14 @@ import 'monitor.dart';
 import 'desktop.dart';
 import 'notebook.dart';
 import 'prose.dart';
+import 'practice.dart';
+import 'versioning.dart';
 part 'session.dart';
 part 'context_ui.dart';
 part 'project_ui.dart';
 part 'shell.dart';
 part 'chat_ui.dart';
+part 'change_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,7 +103,8 @@ class _DeskState extends State<Desk> {
   final replyContexts = <String, Map<String, String>>{};
   final timeQueue = <String, String>{};
   Timer? stampTimer;
-  bool autoTime = true,
+  bool autoGit = true,
+      autoTime = true,
       stampDelayed = false,
       stamping = false,
       useMemory = true;
@@ -243,13 +247,22 @@ class _DeskState extends State<Desk> {
     if (mounted) setState(() {});
   }
 
-  void toast(String message) {
+  bool saveFeedback = false;
+  void toast(String message, {VoidCallback? review}) {
     if (!mounted || locked) return;
+    saveFeedback = review != null;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          action: review == null
+              ? null
+              : SnackBarAction(
+                  label: 'View changes',
+                  textColor: blue,
+                  onPressed: review,
+                ),
           behavior: SnackBarBehavior.floating,
           width: 450,
           duration: const Duration(seconds: 4),
@@ -334,6 +347,10 @@ class _DeskState extends State<Desk> {
   }
 
   void nav(String next, {Signed? record, bool outside = false}) {
+    if (saveFeedback && page != next) {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      saveFeedback = false;
+    }
     page = next;
     viewing = record;
     external = outside;
@@ -765,7 +782,11 @@ class _DeskState extends State<Desk> {
         );
       }
       if (existing == null && directory.isEmpty) {
-        await openProject(cwd, stay: true);
+        await openProject(
+          cwd,
+          stay: true,
+          initializeRepository: !asksToSkipGit(msg),
+        );
         if (taskBody.text != msg) {
           toast(
             'This project already has a draft. Close the project to return to your original message.',
@@ -791,9 +812,18 @@ class _DeskState extends State<Desk> {
       );
     final sentRefs = Map<String, String>.of(attachments(existing?.id));
     final used = <Obj>[];
-    final packed = retry
+    final editing = local && model == 'Agent defaults';
+    final canCommit =
+        editing &&
+        autoGit &&
+        (!retry || contextOf(existing!.rows.last)['autoGit'] == true);
+    var commit = canCommit && (retry || !asksToSkipGit(msg));
+    final input = retry
         ? existing!.rows.last['text'] as String
         : pack(msg, existing, used: used);
+    String packed() => retry || (!local && directory.isEmpty)
+        ? input
+        : withPractice(input, local: local, editing: editing, commit: commit);
     final original =
         existing?.rows.fold<int>(
           0,
@@ -820,48 +850,59 @@ class _DeskState extends State<Desk> {
         (mayRemember && existing != null && approved[existing.id] == route) ||
         await dialog(
           retry ? 'Retry with $name?' : 'Send to $name?',
-          vertical([
-            if (local) ...[
-              SelectableText(cwd),
-              txt(
-                model == 'Agent defaults'
-                    ? 'This agent can read and edit files and run tools with its configured permissions.'
-                    : 'Review mode requested. The agent can read files. Its settings and project instructions still apply.',
-              ),
-            ],
-            if (credit) txt('$creditLabel\n$creditHost'),
-            if (!local && !credit) txt(model),
-            hint(
-              'Shares the signed message, usage notice, public key and included context. ${credit ? 'Uses Origon credits.' : 'Your provider may charge for usage.'}',
-            ),
-            if (autoTime) hint('FreeTSA receives hashes and your IP address.'),
-            if (!retry && packed.contains('[Memory · '))
-              hint(
-                'Includes saved project memory. See Review input for details.',
-              ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: txt('Review input · ${packed.length} characters'),
-              children: [
-                if (local) hint(resolved[name]!),
-                SelectableText(packed),
-              ],
-            ),
-            if (mayRemember)
-              StatefulBuilder(
-                builder: (_, update) => CheckboxListTile(
-                  title: txt(
-                    'Skip confirmation for follow-ups in this chat',
-                    size: 14,
-                  ),
-                  subtitle: hint('Until the vault locks or you quit.'),
-                  value: rememberChat,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  onChanged: (v) => update(() => rememberChat = v == true),
+          StatefulBuilder(
+            builder: (_, updateCommit) => vertical([
+              if (local) ...[
+                SelectableText(cwd),
+                txt(
+                  model == 'Agent defaults'
+                      ? 'This agent can read and edit files and run tools with its configured permissions.'
+                      : 'Review mode requested. The agent can read files. Its settings and project instructions still apply.',
                 ),
+                if (canCommit)
+                  CheckboxListTile(
+                    title: txt('Save checked changes to Git', size: 14),
+                    value: commit,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (v) => updateCommit(() => commit = v == true),
+                  ),
+              ],
+              if (credit) txt('$creditLabel\n$creditHost'),
+              if (!local && !credit) txt(model),
+              hint(
+                'Shares the signed message, usage notice, public key and included context. ${credit ? 'Uses Origon credits.' : 'Your provider may charge for usage.'}',
               ),
-          ]),
+              if (autoTime)
+                hint('FreeTSA receives hashes and your IP address.'),
+              if (!retry && input.contains('[Memory · '))
+                hint(
+                  'Includes saved project memory. See Review input for details.',
+                ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: txt('Review input · ${packed().length} characters'),
+                children: [
+                  if (local) hint(resolved[name]!),
+                  SelectableText(packed()),
+                ],
+              ),
+              if (mayRemember)
+                StatefulBuilder(
+                  builder: (_, update) => CheckboxListTile(
+                    title: txt(
+                      'Skip confirmation for follow-ups in this chat',
+                      size: 14,
+                    ),
+                    subtitle: hint('Until the vault locks or you quit.'),
+                    value: rememberChat,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (v) => update(() => rememberChat = v == true),
+                  ),
+                ),
+            ]),
+          ),
           ok: retry ? 'Retry' : 'Send',
         );
     if (!allowed || !await ensure()) return;
@@ -875,6 +916,7 @@ class _DeskState extends State<Desk> {
         'scope': scope(directory),
       },
       if (local) 'commit': await gitHead(cwd),
+      if (local) 'autoGit': commit,
       'packed': true,
       if (used.isNotEmpty) 'references': used,
       'budget': budget,
@@ -885,7 +927,7 @@ class _DeskState extends State<Desk> {
     final r = retry
         ? existing!
         : await vault.add(
-            text: packed,
+            text: packed(),
             title: taskTitle.text.isEmpty ? lineOf(msg, 72) : taskTitle.text,
             license: license,
             notice: notice,
@@ -912,7 +954,7 @@ class _DeskState extends State<Desk> {
     }
     dirs[r.id] = cwd;
     errors.remove(r.id);
-    final job = Job(name, cwd, edits);
+    final job = Job(name, cwd, editing);
     jobs[r.id] = job;
     if (page == 'Project' && wideDock) {
       selectReply(r.id);
@@ -922,10 +964,10 @@ class _DeskState extends State<Desk> {
       nav('Record', record: r);
     }
     redraw();
-    unawaited(runJob(r, job, token));
+    unawaited(runJob(r, job, token, commit));
   }
 
-  Future<void> runJob(Signed initial, Job job, int token) async {
+  Future<void> runJob(Signed initial, Job job, int token, bool commit) async {
     final r = initial;
     final name = job.agent;
     try {
@@ -935,8 +977,41 @@ class _DeskState extends State<Desk> {
       redraw();
       String text = '', req = '', res = '';
       if (agents.containsKey(name)) {
+        GitTask? task;
+        if (commit && autoGit) {
+          try {
+            task = await GitTask.start(job.folder);
+          } catch (e) {
+            res =
+                'Uncommitted · ${e is Notice ? e.text : 'Check the working tree.'}';
+          }
+        }
+        vault.check(token);
         text = await localRun(resolved[name]!, asContext(r), job);
-        res = await gitHead(job.folder);
+        vault.check(token);
+        demand(!job.canceled, 'Run stopped.');
+        if (task != null) {
+          job.status = 'Checking changes';
+          redraw();
+          res = await task.finish(
+            response: text,
+            event: r.hash,
+            active: () =>
+                mounted &&
+                autoGit &&
+                !job.canceled &&
+                vault.generation == token,
+          );
+        } else if (res.isEmpty) {
+          res = await gitHead(job.folder);
+        }
+        if (job.edit &&
+            contextOf(r.rows.last)['autoGit'] == true &&
+            ChangeReport.parse(text) != null)
+          req = jsonEncode({
+            'gitReport': true,
+            'changes': await gitSummary(job.folder, res),
+          });
       } else if (name == 'Origon credits') {
         final answer = await creditCall(
           creditHost,
@@ -1556,7 +1631,7 @@ class _DeskState extends State<Desk> {
       'import' => 'Imported transcript',
       _ => isReport(r) ? 'Monitoring report' : 'Signed content',
     };
-    final excerpt = prompt ? stripContext(text) : text;
+    final excerpt = prompt || answer ? messageBody(row) : text;
     return box(
       vertical([
         horizontal([
@@ -1566,7 +1641,7 @@ class _DeskState extends State<Desk> {
             iconButton(
               'Save to project memory',
               K.push_pin_outlined,
-              () => guard(() => remember(text: text, key: r.title)),
+              () => guard(() => remember(text: excerpt, key: r.title)),
             ),
           iconButton(
             prompt ? 'Copy signed prompt' : 'Copy text',
@@ -1581,7 +1656,7 @@ class _DeskState extends State<Desk> {
           ),
         if (excerpt != text)
           ExpansionTile(
-            title: label('Included context'),
+            title: label(answer ? 'Agent change report' : 'Included context'),
             children: [SelectableText(text.substring(excerpt.length))],
           ),
         for (final file in row['files'])
@@ -1781,6 +1856,19 @@ class _DeskState extends State<Desk> {
     heading('Settings'),
     sizeControl(),
     timeControl(),
+    SwitchListTile(
+      value: autoGit,
+      contentPadding: EdgeInsets.zero,
+      title: label('Automatic Git'),
+      subtitle: hint(
+        'Initialize new projects and commit editor saves and agent changes locally.',
+      ),
+      onChanged: (v) {
+        autoGit = v;
+        prefChange();
+        if (v && directory.isNotEmpty) guard(() => prepareGit(directory));
+      },
+    ),
     SwitchListTile(
       value: useMemory,
       contentPadding: EdgeInsets.zero,

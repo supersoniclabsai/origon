@@ -467,7 +467,7 @@ extension EditorWorkspace on _DeskState {
                     ),
                   ),
                   iconButton(
-                    'Working tree',
+                    'View changes and history',
                     K.difference_outlined,
                     () => guard(changes),
                   ),

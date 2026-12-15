@@ -20,7 +20,16 @@ extension WorkspaceUI on _DeskState {
   void release(Draft d) => WidgetsBinding.instance.addPostFrameCallback((_) {
     d.release();
   });
-  Future<void> openProject(String dir, {bool stay = false}) async {
+  Future<void> prepareGit(String root) async {
+    final issue = await initializeGit(root);
+    if (issue != null && directory == root && autoGit) toast(issue);
+  }
+
+  Future<void> openProject(
+    String dir, {
+    bool stay = false,
+    bool initializeRepository = true,
+  }) async {
     final root = dir.isEmpty ? '' : Directory(dir).resolveSymbolicLinksSync();
     if (root != directory) {
       demand(
@@ -72,7 +81,10 @@ extension WorkspaceUI on _DeskState {
       });
     }
     if (!stay) nav('Project');
-    await refreshProject(first: true);
+    await Future.wait([
+      refreshProject(first: true),
+      if (autoGit && initializeRepository && root.isNotEmpty) prepareGit(root),
+    ]);
   }
 
   Future<void> pickProject() async {
@@ -187,18 +199,41 @@ extension WorkspaceUI on _DeskState {
       return;
     final key = t.text.trim();
     if (!await ensure()) return;
+    final git = await beforeSave(key);
+    if (locked || !mounted || git.folder != directory) return;
     final d = writeDoc(directory, key, initial ?? '');
-    await signFile(d);
+    await signFile(d, git);
+    if (locked || !mounted || git.folder != directory) return;
     index.docs[key] = d;
     index.link();
     matches = index.find(fileTerm);
     openDoc(d);
   }
 
+  Future<({String folder, GitTask? task, String? issue})> beforeSave(
+    String key,
+  ) async {
+    final root = directory;
+    if (!autoGit) return (folder: root, task: null, issue: null);
+    try {
+      final task = await GitTask.start(root, file: key);
+      return (folder: root, task: task, issue: null);
+    } catch (e) {
+      return (
+        folder: root,
+        task: null,
+        issue: e is Notice ? e.text : 'Check the working tree.',
+      );
+    }
+  }
+
   Future<void> saveTab() async {
     final d = draft;
     if (d == null) return;
     if (!await ensure()) return;
+    final git = await beforeSave(d.doc.path);
+    if (locked || !mounted || git.folder != directory || tabs[d.doc.path] != d)
+      return;
     final file = writeDoc(directory, d.doc.path, d.text, before: d.doc);
     d.doc = file;
     d.dirty = false;
@@ -206,12 +241,17 @@ extension WorkspaceUI on _DeskState {
     index.link();
     matches = index.find(fileTerm);
     redraw();
-    await signFile(file);
+    await signFile(file, git);
   }
 
-  Future<void> signFile(Doc file) async {
+  Future<void> signFile(
+    Doc file,
+    ({String folder, GitTask? task, String? issue}) git,
+  ) async {
+    final generation = vault.generation;
+    late final Signed record;
     try {
-      await vault.add(
+      record = await vault.add(
         title: file.path,
         text: file.text,
         request: projectMeta(),
@@ -225,56 +265,43 @@ extension WorkspaceUI on _DeskState {
           },
         ],
       );
-      toast('Saved and signed ${file.name}.');
       redraw();
     } catch (_) {
       toast('Saved ${file.name} on disk. Signing failed. Save again to retry.');
+      return;
     }
+    final outcome = git.task == null
+        ? ''
+        : await git.task!.finish(
+            saved: file,
+            event: record.hash,
+            active: () => mounted && autoGit && generation == vault.generation,
+          );
+    final feedback = git.issue == null
+        ? gitCaption(outcome)
+        : 'Uncommitted · ${git.issue}';
+    final commit = commitId(outcome);
+    toast(
+      commit != null && !feedback.contains(' · ')
+          ? 'Signed ${file.name} and saved it to Git.'
+          : 'Saved and signed ${file.name}.${feedback.isEmpty ? '' : ' ${feedback.split(' · ').last}'}',
+      review: commit == null
+          ? null
+          : () {
+              if (directory == git.folder && !locked)
+                guard(() => changes(commit));
+            },
+    );
   }
 
-  Future<void> changes() async {
-    final git = findTool('git');
-    demand(git != null, 'Install Git to review changes.');
+  Future<void> changes([String? commit]) async {
     final root = directory;
-    final status = await Process.run(
-      git!,
-      [
-        '--no-optional-locks',
-        '-c',
-        'core.fsmonitor=false',
-        'status',
-        '--short',
-        '--branch',
-      ],
-      workingDirectory: root,
-      stdoutEncoding: utf8,
-    );
-    demand(status.exitCode == 0, 'Open a Git workspace to review changes.');
-    final diff = await Process.run(
-      git,
-      [
-        '--no-pager',
-        '-c',
-        'core.fsmonitor=false',
-        'diff',
-        '--no-ext-diff',
-        '--no-textconv',
-        'HEAD',
-        '--',
-        '.',
-      ],
-      workingDirectory: root,
-      stdoutEncoding: utf8,
-    );
-    if (root != directory || locked) return;
-    await dialog(
-      'Working tree',
-      SelectableText(
-        slice('${status.stdout}\n${diff.stdout}', 60000),
-        style: const TextStyle(fontFamily: 'Lilex', fontSize: 12.5),
-      ),
-      ok: 'Done',
-      cancel: false,
+    final result = await ChangeSet.read(root, commit);
+    if (!mounted || root != directory || locked) return;
+    await showDialog<void>(
+      context: context,
+      barrierColor: const Color(0x99000000),
+      builder: (_) => _ChangesView(result, copy),
     );
   }
 
@@ -870,7 +897,7 @@ extension WorkspaceUI on _DeskState {
     ];
     final labels = [
       for (final (r, i) in rows)
-        '${r.rows[i]['type']} · ${r.title} · ${stripContext(r.rows[i]['text'])}',
+        '${r.rows[i]['type']} · ${r.title} · ${messageBody(r.rows[i])}',
     ];
     Widget item(MemoryNode n) {
       if (n.start == n.end) {
@@ -883,7 +910,7 @@ extension WorkspaceUI on _DeskState {
           trailing: iconButton(
             'Use as context',
             K.add_comment_outlined,
-            () => pin('${r.title} · ${i + 1}', stripContext(r.rows[i]['text'])),
+            () => pin('${r.title} · ${i + 1}', messageBody(r.rows[i])),
           ),
         );
       }

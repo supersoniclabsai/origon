@@ -1,8 +1,12 @@
-# Origon 2.2
+# Origon 2.3
 
 Origon is a local Flutter workspace for coding agents, project research and signed records. See [the desktop guide](Origon-Guide.md) to try it. All executable targets use Dart AOT, native window hosts and a small C library. There is no browser runtime or required cloud account.
 
 ## Code
+
+- `lib/practice.dart` adds engineering defaults to signed project prompts. Explicit requests and project instructions guide design decisions. The Concise skill informed the documentation rules. Origon leaves project instructions in place.
+- `lib/versioning.dart` uses the Git executable and a temporary index. It checks the branch, paths, staging area and patch before committing. It keeps hooks enabled. The agent reports its own checks. Origon does not execute commands from a model response.
+- `lib/changes.dart` reads file statistics and parses patches. `lib/change_ui.dart` renders the file comparison and history. See [Save and review changes](Origon-Guide.md#save-and-review-changes).
 
 - `lib/notebook.dart` and `lib/session.dart` provide device-local draft persistence, scaling and background timestamp retries. The desktop entry point enables the time service. Tests use a disconnected widget by default. Verified evidence is attached to the exact event hash under the write queue, even when a new reply has arrived.
 - `lib/context_ui.dart` manages reference transfers. `lib/prose.dart` uses a local Markdown syntax tree for replies and previews.
@@ -17,7 +21,7 @@ Origon is a local Flutter workspace for coding agents, project research and sign
 
 This release has custom desktop runners. Use the scripts here. The default Flutter-generated Xcode, CMake and Visual Studio workspaces are not included.
 
-The build used Flutter 3.50 with Dart 3.14, the engine revision recorded by the matching SDK, Lean from lean-toolchain, macOS on Apple Silicon, Xcode command line tools, OpenSSL 3, Python 3 and Node for the optional verifier.
+Install Git for the integration tests. The build used Flutter 3.50 with Dart 3.14, the engine revision recorded by the matching SDK, Lean from lean-toolchain, macOS on Apple Silicon, Xcode command line tools, OpenSSL 3, Python 3 and Node for the optional verifier.
 
 ```sh
 flutter pub get

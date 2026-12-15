@@ -12,6 +12,7 @@ extension WorkSession on _DeskState {
         final settings = jsonDecode(preferences.readAsStringSync());
         zoom = ((settings['zoom'] as num?) ?? 1).toDouble().clamp(.8, 1.5);
         autoTime = settings['timestamps'] != false;
+        autoGit = settings['autoGit'] != false;
         useMemory = settings['memory'] != false;
       }
     } catch (_) {}
@@ -27,7 +28,12 @@ extension WorkSession on _DeskState {
       preferences.parent.createSync(recursive: true);
       final tmp = File('${preferences.path}.${uuid()}.tmp');
       tmp.writeAsStringSync(
-        jsonEncode({'zoom': zoom, 'timestamps': autoTime, 'memory': useMemory}),
+        jsonEncode({
+          'zoom': zoom,
+          'timestamps': autoTime,
+          'memory': useMemory,
+          'autoGit': autoGit,
+        }),
         flush: true,
       );
       tmp.renameSync(preferences.path);
@@ -161,7 +167,11 @@ extension WorkSession on _DeskState {
           root != directory &&
           Directory(root).existsSync() &&
           Directory(root).resolveSymbolicLinksSync() == root) {
-        unawaited(guard(() => openProject(root, stay: true)));
+        unawaited(
+          guard(
+            () => openProject(root, stay: true, initializeRepository: false),
+          ),
+        );
       } else {
         changeDraft(root == directory ? directory : '');
       }
