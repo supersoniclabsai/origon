@@ -1,0 +1,46 @@
+name: origon
+description: Local signatures, reproducible run records and evidence for AI-assisted projects.
+publish_to: none
+version: 2.2.0+4
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.7
+  ffi: ^2.2.0
+  path: ^1.9.1
+  unorm_dart: ^0.3.2
+  re_editor: ^0.10.0
+  re_highlight: ^0.0.3
+  markdown: ^7.4.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - Resources/freetsa.pem
+  fonts:
+    - family: Keyline
+      fonts:
+        - asset: Resources/fonts/Keyline.ttf
+    - family: Allo
+      fonts:
+        - asset: Resources/fonts/Allo-Regular.otf
+          weight: 400
+        - asset: Resources/fonts/Allo-Oblique.otf
+          weight: 400
+          style: italic
+        - asset: Resources/fonts/Allo-Medium.otf
+          weight: 500
+        - asset: Resources/fonts/Allo-SemiBold.otf
+          weight: 600
+        - asset: Resources/fonts/Allo-Bold.otf
+          weight: 700
+    - family: Lilex
+      fonts:
+        - asset: Resources/fonts/Lilex-Regular.ttf
+          weight: 400
+        - asset: Resources/fonts/Lilex-Bold.ttf
+          weight: 700

@@ -1,0 +1,14 @@
+.dart_tool/
+build/
+.DS_Store
+*.origon
+!test/legacy.origon
+*.sqlite*
+__pycache__/
+macos/Flutter/
+linux/flutter/
+ldist/
+wdist/
+linux-x64/
+windows-x64/
+mingw64/
