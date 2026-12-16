@@ -8,7 +8,7 @@ xvfb-run -a wine windows-x64/gen_snapshot.exe --snapshot_kind=app-aot-elf --stri
 for dir in wdist ldist; do
  cp -R build/engine/App.framework/Versions/A/Resources/flutter_assets "$dir/data/"
  cp "${ICU_DATA:?Point ICU_DATA at the engine icudtl.dat}" "$dir/data/icudtl.dat"
- cp Resources/LICENSE-*.txt "$dir/"
+ cp LICENSE THIRD_PARTY.md Resources/LICENSE-*.txt "$dir/"
 done
 cp windows-x64/LICENSE.windows_flutter.md wdist/
 cp linux-x64/LICENSE.flutter_gtk.md ldist/

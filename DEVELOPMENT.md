@@ -2,13 +2,15 @@
 
 [Overview](README.md) · [Desktop guide](Origon-Guide.md) · [Project signatures](Project-signatures.md)
 
+[Installation](INSTALL.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 ## Architecture
 
 - `lib/provenance.dart` handles project versions and selective file proofs. `lib/visual_match.dart` supports local image comparisons. `lib/proof_ui.dart` presents signing, disclosure and verification.
 
 - `lib/start.dart` renders the bundled desktop guide and chooses draft prompts from local project state. A suggestion never calls a provider. The composer shows any attached excerpts before the user sends them.
 
-- `lib/practice.dart` adds engineering defaults to signed project prompts. Explicit requests and project instructions guide design decisions. The Concise skill informed the documentation rules. Origon leaves project instructions in place.
+- `lib/practice.dart` adds engineering defaults to signed project prompts. Explicit requests and project instructions guide design decisions. Origon leaves project instructions in place.
 - `lib/versioning.dart` uses the Git executable and a temporary index. It checks the branch, paths, staging area and patch before committing. It keeps hooks enabled. The agent reports its own checks. Origon does not execute commands from a model response.
 - `lib/changes.dart` reads file statistics and parses patches. `lib/change_ui.dart` renders the file comparison and history. See [Save and review changes](Origon-Guide.md#git-and-version-history).
 
@@ -24,6 +26,8 @@
 ## Build and test
 
 This release has custom desktop runners. Use the scripts here. The default Flutter-generated Xcode, CMake and Visual Studio workspaces are not included.
+
+For a quick check run `bash Tools/check.sh --quick`. The full `bash Tools/check.sh` runs the native build, analysis and app tests on Apple Silicon or Linux x64. Linux test builds use the OpenSSL development library and a C compiler. On Ubuntu install `build-essential libssl-dev git python3 nodejs openssl` plus Flutter and elan. A Linux test build produces the native test library only. Follow the packaging section for complete desktop runners.
 
 Install Git for the integration tests. Install the pinned Lean version with elan and install OpenSSL 3 with the Homebrew formula `openssl@3`. The build used Flutter 3.50 with Dart 3.14, the engine revision recorded by the matching SDK, Lean from lean-toolchain, macOS on Apple Silicon, Xcode command line tools, OpenSSL 3, Python 3 and Node for verifier tests.
 
@@ -60,4 +64,4 @@ OpenSSL with RFC 3161 support is needed for stamped events. A receipt vouches fo
 
 ## Design references
 
-Clubin informed the panel layout, fonts and Keyline treatment. Origon uses an original Flutter implementation. [T3 Code](https://github.com/pingdotgg/t3code) informed editor and agent coexistence. [OpenCode](https://opencode.ai/docs/console/harnesses/) informed provider choices. [Unreal Agent](https://github.com/unreallabsai/unreal-agent) informed asynchronous work and context accounting. The project index and memory adapt ideas from the local business-map and Laui research and [OptMem](https://github.com/VictorTaelin/OptMem). Origon uses its own deterministic excerpts and preserves signed originals until deletion. It does not install OptMem, copy its source or change any project agent instructions.
+Clubin informed the panel layout, fonts and Keyline treatment. Origon uses an original Flutter implementation. [T3 Code](https://github.com/pingdotgg/t3code) informed editor and agent coexistence. [OpenCode](https://opencode.ai/docs/console/harnesses/) informed provider choices. [Unreal Agent](https://github.com/unreallabsai/unreal-agent) informed asynchronous work and context accounting. The project index and memory adapt ideas from [OptMem](https://github.com/VictorTaelin/OptMem). Origon uses its own deterministic excerpts and preserves signed originals until deletion. It does not install OptMem, copy its source or change any project agent instructions.

@@ -1,0 +1,14 @@
+name: Feature proposal
+description: Suggest a change or a new use case.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would make that easier?
+      description: Include any effect on privacy, file changes or verification.

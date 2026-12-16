@@ -1,0 +1,25 @@
+name: Bug report
+description: Reproduce an unexpected result with fictional data.
+body:
+  - type: markdown
+    attributes:
+      value: "For a security concern, follow SECURITY.md. Remove private content and keys before posting."
+  - type: input
+    id: platform
+    attributes:
+      label: Origon version and operating system
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal synthetic example and the provider type if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true

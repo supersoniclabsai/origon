@@ -1,24 +1,29 @@
 <p align="center">
-  <img src="Resources/Origon.png" width="90" alt="">
+  <img src="Resources/Origon.png" width="92" alt="">
 </p>
-
 <h1 align="center">Origon</h1>
-
-<p align="center">A signed history of what you build with AI.</p>
-
+<p align="center"><strong>Show how your work came to be.</strong></p>
 <p align="center">
-  <a href="Origon-Guide.md">Desktop guide</a> ·
-  <a href="Project-signatures.md">How verification works</a> ·
-  <a href="DEVELOPMENT.md">Build and test</a>
+  <a href="INSTALL.md">Install</a> ·
+  <a href="#verify-a-file-in-under-a-minute">Try a proof</a> ·
+  <a href="Origon-Guide.md">User guide</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="LICENSE">MIT</a>
 </p>
 
-Origon is a desktop workspace for macOS, Linux and Windows. Use your coding agents, edit files and record design decisions in one place. Origon signs prompts, replies and project versions with your local key. You can later show that a particular file belonged to a signed version without sharing the rest of the project.
+Origon is a desktop workspace for building software with AI. It signs your prompts, the replies you receive and the project versions you save. You keep the signing key. Anyone you choose can check the evidence without an Origon account.
 
-![Project signatures in Origon showing a design decision, an agent edit and an editor save in the same version history](docs/images/project-signatures.png)
+![A developer’s decision about tempo matching alongside an editor save and an agent edit in the Rhythm project](docs/images/project-signatures.png)
 
-## Try a file proof
+## Why we build it
 
-The [Rhythm example](test/fixtures/Rhythm) contains two signed versions. The second covers three files. The certificate discloses one of them, `README.md`. You can verify it offline with Node.js and OpenSSL 3, without installing Flutter or connecting an AI account.
+A finished file rarely tells you who proposed an idea, what an agent suggested or which decisions shaped the result. We want everyone who builds with AI to keep a record of their contribution and decide how much of it to share.
+
+Imagine you designed a rhythm matcher. You can show that a specific implementation was in a timestamped version, share your reasoning and keep the rest of the repository private. The recipient can run the verifier themselves.
+
+## Verify a file in under a minute
+
+With Git, Node.js and OpenSSL 3 installed, try the [Rhythm example](test/fixtures/Rhythm). The verifier runs offline. No Flutter SDK, model key or vault required.
 
 ```sh
 git clone https://github.com/supersoniclabsai/origon.git
@@ -27,38 +32,32 @@ demo=test/fixtures/Rhythm
 node verify.mjs "$demo/Rhythm.origon.json" "$(cat "$demo/Public-key.txt")" --file "$demo/README.md"
 ```
 
-The verifier checks both timestamps, the links between versions and the exact bytes of the disclosed file. A renamed copy still matches. Changing a single byte breaks the match.
+Look for **Exact file match** and **Valid project certificate**. Change one byte in a copy of the sample file and run the check against the copy. It should fail. For a real exchange, get the expected public key through a separate trusted channel.
 
-In the desktop app, open **Tools → Verify**, select [Rhythm.origon.json](test/fixtures/Rhythm/Rhythm.origon.json) and use **Check file** with the [sample README](test/fixtures/Rhythm/README.md). For real projects, get the expected public key from the signer through a separate trusted channel.
+## From request to record
 
-<details>
-  <summary>View the sample certificate</summary>
+| | What you can do |
+| --- | --- |
+| [Start a chat](Origon-Guide.md#connect-an-agent) | Use an installed agent, an API account or a local Ollama model. Review the context before sending. |
+| [Review the work](Origon-Guide.md#git-and-version-history) | Inspect edits, save decisions, compare versions and keep a local Git history. |
+| [Trace a fragment](Traceability.md) | Check a snippet against signed answers and project files, including code with renamed variables. |
+| [Share one file](Project-signatures.md) | Prove membership in a signed project version without sharing the other files or chat. |
 
-  ![Verified certificate for Rhythm version 2, including two timestamps and the disclosed README](docs/images/certificate.png)
+<p align="center">
+  <a href="docs/images/changes.png"><img width="49%" src="docs/images/changes.png" alt="Side-by-side comparison of a change to upload retries"></a>
+  <a href="docs/images/certificate.png"><img width="49%" src="docs/images/certificate.png" alt="Independent verification of one disclosed file from Rhythm"></a>
+</p>
 
-</details>
+## Trust and privacy
 
-## Work on a project
+A signature binds a record to a key. A verified timestamp establishes that a commitment to the record existed by that time. A name is self-declared. Authorship, ownership and copying require more evidence. [See exactly what gets signed](Traceability.md#what-gets-signed).
 
-1. **Open a trusted folder.** Origon indexes supported files locally. Automatic Git is on by default. It reuses an existing repository or initializes one if needed. Review [Git behavior](Origon-Guide.md#git-and-version-history) before opening a shared checkout.
-2. **Choose an agent.** Connect an installed CLI such as Codex, Claude Code or Gemini CLI, use an API key, or run a local model through Ollama. Review the destination and attached context before sending. [Agent setup](Origon-Guide.md#connect-an-agent)
-3. **Record your contribution.** Editor saves and completed local agent edit sessions can create signed versions. Open the project menu and choose **Project signatures → Sign version** to capture external changes or describe a decision in your own words.
-4. **Share selectively.** Export a certificate with no file names, prove one file, or include the full list of covered paths and fingerprints. Source contents and chats stay out of the certificate. [Export options](Origon-Guide.md#share-a-project-certificate)
+The encrypted vault lives on your device. The provider you select receives the inputs you send. Automatic timestamps send signed event hashes to FreeTSA, which sees the connection IP. Review the [privacy controls](Origon-Guide.md#keep-a-chat-local) before opening a sensitive project. Full chat exports contain private material.
 
-## Trace a fragment
+## Build with us
 
-Open **Tools → Monitor → Compare** and paste a fragment. Origon checks signed responses, code blocks and project versions locally. **View original** lets you inspect the linked prompt and answer. Review [watermarks, provider controls and evidence limits](Traceability.md) before sharing a report.
+Origon uses Flutter and custom runners for macOS on Apple Silicon, Linux x64 and Windows x64. Start with [installation](INSTALL.md) or [the contributor guide](CONTRIBUTING.md). We especially welcome independent verifier tests, false-positive examples and desktop accessibility fixes.
 
-![A local comparison finding similar code after a variable rename](docs/images/trace.png)
+[Architecture](DEVELOPMENT.md) · [Report a vulnerability privately](SECURITY.md) · [Third-party notices](THIRD_PARTY.md)
 
-## What a signature establishes
-
-A valid signature links an exact record to a key. An independently verified timestamp supports that the record existed by the indicated time. Signing names and contribution statements are self-declared. The evidence alone cannot establish identity, human authorship, exclusive ownership or whether a provider retained a request.
-
-The encrypted vault stays on your device. With automatic timestamps enabled, FreeTSA receives each signed event's hash and sees the connection IP. Your selected agent or provider receives the inputs you send. [Privacy and verification limits](Project-signatures.md)
-
-## Development
-
-Origon 2.6 uses Flutter, native desktop runners and a C library. The [developer guide](DEVELOPMENT.md) covers Apple Silicon builds, Linux and Windows x64 packaging, Lean proofs and the test suite. The [credits gateway](gateway/README.md) is an optional pilot.
-
-Use one running instance per vault. Back up the vault before upgrading. Builds older than 2.5 can discard the private project index when saving.
+Released under the [MIT License](LICENSE). Copyright © 2026 Supersonic Labs.
