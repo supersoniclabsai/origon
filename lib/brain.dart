@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'engine.dart';
 import 'practice.dart';
+import 'trace.dart';
 
 String digest(String s) => sha256.convert(utf8.encode(s)).toString();
 String scope(String dir) =>
@@ -499,7 +500,9 @@ String messageBody(Obj row) {
   if (row['type'] == 'answer' && (contextOf(row)['gitReport'] == true)) {
     return ChangeReport.parse(text)?.answer ?? text;
   }
-  return stripContext(text);
+  if (row['type'] == 'answer') return text;
+  final visible = stripContext(text);
+  return contextOf(row)['watermark'] == null ? visible : unmark(visible);
 }
 
 Set<String> keywords(String text) =>

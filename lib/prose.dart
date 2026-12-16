@@ -2,30 +2,22 @@
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'art.dart';
+import 'trace.dart';
 import 'icons.dart';
 
 // Render a local Markdown tree without a browser, scripts or remote image requests.
 class Prose extends StatefulWidget {
   final String text;
   final ValueChanged<String> copy;
-  const Prose(this.text, {required this.copy, super.key});
+  final ValueChanged<String>? review;
+  const Prose(this.text, {required this.copy, this.review, super.key});
   @override
   State<Prose> createState() => _ProseState();
 }
 
 class _ProseState extends State<Prose> {
   late List<md.Node> blocks = parse();
-  List<md.Node> parse() {
-    try {
-      return md.Document(
-        extensionSet: md.ExtensionSet.gitHubFlavored,
-        encodeHtml: false,
-        withDefaultInlineSyntaxes: true,
-      ).parseLines(widget.text.replaceAll('\r\n', '\n').split('\n'));
-    } catch (_) {
-      return [md.Text(widget.text)];
-    }
-  }
+  List<md.Node> parse() => markdownNodes(widget.text);
 
   @override
   void didUpdateWidget(Prose old) {
@@ -97,7 +89,7 @@ class _ProseState extends State<Prose> {
     final kind = n.tag;
     if (kind == 'hr') return const Divider();
     if (kind == 'pre') {
-      final raw = n.textContent.replaceFirst(RegExp(r'\n$'), '');
+      final raw = blockText(n);
       final code = nodes.whereType<md.Element>().firstOrNull;
       final lang =
           code?.attributes['class']?.replaceFirst('language-', '') ?? 'Code';
@@ -112,6 +104,12 @@ class _ProseState extends State<Prose> {
         child: vertical([
           horizontal([
             Expanded(child: txt(lang, max: 1, size: 12, color: soft)),
+            if (widget.review != null)
+              iconButton(
+                'Copy for review with watermark',
+                K.fingerprint,
+                () => widget.review!(raw),
+              ),
             iconButton('Copy code', K.copy_outlined, () => widget.copy(raw)),
           ]),
           SingleChildScrollView(

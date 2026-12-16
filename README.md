@@ -45,6 +45,12 @@ In the desktop app, open **Tools → Verify**, select [Rhythm.origon.json](test/
 3. **Record your contribution.** Editor saves and completed local agent edit sessions can create signed versions. Open the project menu and choose **Project signatures → Sign version** to capture external changes or describe a decision in your own words.
 4. **Share selectively.** Export a certificate with no file names, prove one file, or include the full list of covered paths and fingerprints. Source contents and chats stay out of the certificate. [Export options](Origon-Guide.md#share-a-project-certificate)
 
+## Trace a fragment
+
+Open **Tools → Monitor → Compare** and paste a fragment. Origon checks signed responses, code blocks and project versions locally. **View original** lets you inspect the linked prompt and answer. Review [watermarks, provider controls and evidence limits](Traceability.md) before sharing a report.
+
+![A local comparison finding similar code after a variable rename](docs/images/trace.png)
+
 ## What a signature establishes
 
 A valid signature links an exact record to a key. An independently verified timestamp supports that the record existed by the indicated time. Signing names and contribution statements are self-declared. The evidence alone cannot establish identity, human authorship, exclusive ownership or whether a provider retained a request.
@@ -53,6 +59,6 @@ The encrypted vault stays on your device. With automatic timestamps enabled, Fre
 
 ## Development
 
-Origon 2.5 uses Flutter, native desktop runners and a C library. The [developer guide](DEVELOPMENT.md) covers Apple Silicon builds, Linux and Windows x64 packaging, Lean proofs and the test suite. The [credits gateway](gateway/README.md) is an optional pilot.
+Origon 2.6 uses Flutter, native desktop runners and a C library. The [developer guide](DEVELOPMENT.md) covers Apple Silicon builds, Linux and Windows x64 packaging, Lean proofs and the test suite. The [credits gateway](gateway/README.md) is an optional pilot.
 
 Use one running instance per vault. Back up the vault before upgrading. Builds older than 2.5 can discard the private project index when saving.

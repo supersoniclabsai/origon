@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'trace.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
@@ -196,7 +197,17 @@ String wire(Obj event, String pub) {
 }
 
 Obj inspectPrompt(String input) {
-  final s = input.replaceAll('\r\n', '\n');
+  if (input.contains('\r\n')) {
+    try {
+      return _inspectPrompt(input);
+    } on Notice {
+      return _inspectPrompt(input.replaceAll('\r\n', '\n'));
+    }
+  }
+  return _inspectPrompt(input);
+}
+
+Obj _inspectPrompt(String s) {
   final match = RegExp(
     r'\n\n\[Origon (OG1-[A-F0-9]{32})\]\nFor [^\n]+\n[\s\S]*\nPublic key ([A-Za-z0-9+/=]+)\nEd25519 ([A-Za-z0-9+/=]+)\n\[/Origon\]$',
   ).firstMatch(s);
@@ -626,7 +637,7 @@ class Vault {
       'date': now(),
       'owner': owner,
       'title': f?['title'] ?? (title.trim().isEmpty ? fallback : title.trim()),
-      'files': files
+      'files': [...files, if (type == 'answer') ...answerArtifacts(text)]
           .map(
             (e) => {
               'bytes': e['bytes'],

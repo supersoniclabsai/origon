@@ -126,6 +126,12 @@ In Review mode, you can opt into sending follow-ups without confirming each one 
 
 The context budget limits appended reference characters, excluding the new request, signature footer and anything the agent independently reads. Small, Balanced and Extended allow approximately 4,000, 12,000 and 30,000 characters. Earlier history uses query matches, deterministic excerpts and a binary tree. Explicit references get priority. The input preview shows the text included under the limit. Recent turns receive more room. Excerpts can omit critical details. Reopen the original before relying on them.
 
+## Keep a chat local
+
+For sensitive work, set `OLLAMA_NO_CLOUD=1` on a trusted Ollama server and restart it. Download the model first. Turn on **Settings → Ollama only** and start a new chat. Click **Ollama** to set the model name. Existing cloud chats cannot send follow-ups or retries while the switch is on.
+
+Origon checks the model name and local file metadata at `127.0.0.1:11434` before sending a prompt. Unrecognized configurations are blocked. The server itself must be trusted. This setting controls chat routes only. Turn off automatic timestamps and weekly monitoring separately if needed. Copied prompts, local processes, scripts and Git hooks are outside this control.
+
 ## Protect your vault
 
 Use **Tools → Vault** to search across projects or import a chat.
@@ -166,6 +172,18 @@ You can also use the included Node verifier. A self-declared name is not identit
 Open your chat and choose **Signed**. A FreeTSA date means the last event has an independent timestamp. If the request is pending, keep Origon open and the vault unlocked.
 
 **Settings → Automatic timestamps** is on by default for newly signed events. Origon sends each signed event’s hash to [FreeTSA](https://freetsa.org/) in the background. The service sees your IP address. Message and file contents stay out of this request. Origon verifies the [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161.html) response. During an outage the local signature remains valid and Origon retries pending events while open and unlocked. The timestamp records when the service received the hash. It can be later than the time on your device. To include it on a receipt, check the latest event in **Signed** before exporting. Turning automatic timestamps off clears pending requests and leaves local signing on. Previously saved records are never submitted in bulk.
+
+## Trace a copied fragment
+
+1. Open **Tools → Monitor → Compare**.
+2. Paste a code fragment or text, or choose a file. Use a plain text file to preserve whitespace.
+3. Choose **Compare locally**. Select **View original** to see the signed record and the prompt behind a reply. Expand **Full comparison** for event hashes, timestamps and excerpts.
+
+**Exact match** checks the compared text against a signed entry or fingerprint. New replies include the full response and each rendered Markdown code block. **Similar code** looks for shared structure after edits and renaming. **Watermark** locates a record using a visible or invisible identifier. **Shared passage** flags matching words. Keep the original file or web page separately. The signed report records the comparison and may include sensitive excerpts.
+
+**Settings → Invisible prompt marks** adds a random identifier to eligible single-line prose before signing. It skips many structured inputs. It can increase token usage or affect the reply. Signing works with either setting.
+
+Choose the fingerprint icon on a response or code block to make a marked **review copy**. Code review copies contain trailing whitespace that can change behavior. Use **Copy code** for executable code. Normal copying, project files and original answers remain unchanged.
 
 ## Monitor public sources
 

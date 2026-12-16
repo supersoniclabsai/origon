@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:origon/engine.dart';
 import 'package:origon/main.dart';
 import 'package:origon/brain.dart';
+import 'trace_test.dart' show original, sample;
 
 Future<void> fonts() async {
   final material = FontLoader('MaterialIcons')
@@ -191,6 +192,43 @@ void main() {
     await tap(find.text('Tools'));
     await tap(find.text('Sign work').last);
     await shot('sign');
+    await tap(find.text('Tools'));
+    await tap(find.text('Monitor').last);
+    await tap(find.text('Compare'));
+    await tester.runAsync(() async {
+      final q = await vault.add(
+        type: 'prompt',
+        provider: 'Codex',
+        model: 'Review',
+        title: 'Detect gaps in a rhythm track',
+        text: 'How can we compare intervals between beats?',
+      );
+      await vault.add(
+        previous: q,
+        type: 'answer',
+        text: 'Here is a scoring function.\n```dart\n$original\n```',
+      );
+    });
+    state.source.text = sample;
+    await tester.runAsync(() async {
+      await state.compare();
+    });
+    await shot('trace');
+    expect(find.text('Similar code'), findsOneWidget);
+    await tap(find.text('View original'));
+    expect(
+      find.text('How can we compare intervals between beats?'),
+      findsOneWidget,
+    );
+    await tap(find.text('Done'));
+    state.nav('Settings');
+    await shot('privacy');
+    await tap(find.text('Ollama only'));
+    expect(state.ollamaOnly, true);
+    expect(state.agent, 'Ollama');
+    await tap(find.text('Invisible prompt marks'));
+    expect(state.promptMarks, true);
+
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -168,7 +168,7 @@ Future<String> localRun(String path, String prompt, Job job) async {
         throw const Notice('Run timed out.');
       },
     );
-    final out = (await stdout).trim();
+    final out = (await stdout).replaceFirst(RegExp(r'\r?\n$'), '');
     await stderr;
     demand(
       !job.canceled,
@@ -250,11 +250,37 @@ Future<(List<int>, HttpHeaders)> fetch(
   }
 }
 
+void checkRoute(String provider, bool ollamaOnly) {
+  demand(
+    !ollamaOnly || provider == 'Ollama',
+    'Ollama only is on. Start a local chat or change Settings.',
+  );
+}
+
+void checkLocalModel(String model, Obj info) {
+  final metadata = info['model_info'];
+  demand(
+    !model.toLowerCase().contains('cloud') &&
+        !info.containsKey('remote_host') &&
+        !info.containsKey('remote_model') &&
+        metadata is Obj &&
+        metadata.isNotEmpty &&
+        (metadata['general.architecture'] ?? '').toString().isNotEmpty &&
+        RegExp(
+          r'^FROM\s+(?:/|[A-Za-z]:[\\/])[^\r\n]*[\\/]blobs[\\/]sha256-[a-f0-9]{64}\s*$',
+          multiLine: true,
+        ).hasMatch(info['modelfile']?.toString() ?? ''),
+    'Cannot confirm local Ollama weights. Choose a downloaded model and disable Ollama cloud.',
+  );
+}
+
 Future<(String, String, String)> remote(
   Signed record,
   Job job,
-  String key,
-) async {
+  String key, {
+  bool ollamaOnly = false,
+}) async {
+  checkRoute(job.agent, ollamaOnly);
   final name = job.agent, model = record.first['model'] as String;
   final msgs = messages(record);
   Obj request = {'model': model, 'messages': msgs};
@@ -306,7 +332,20 @@ Future<(String, String, String)> remote(
     default:
       throw const Notice('Unknown provider.');
   }
+  if (ollamaOnly) {
+    job.client = HttpClient()..findProxy = (_) => 'DIRECT';
+    final (info, _) = await fetch(
+      'http://127.0.0.1:11434/api/show',
+      transport: job.client,
+      headers: headers,
+      data: utf8.encode(jsonEncode({'model': model})),
+      timeout: 10,
+    );
+    checkLocalModel(model, jsonDecode(utf8.decode(info)));
+    demand(!job.canceled, 'Run stopped.');
+  }
   job.client = HttpClient();
+  if (name == 'Ollama') job.client!.findProxy = (_) => 'DIRECT';
   final (bytes, h) = await fetch(
     url,
     transport: job.client,

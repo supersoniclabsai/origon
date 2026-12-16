@@ -214,6 +214,8 @@ extension ChatInterface on _DeskState {
   }
 
   Widget agentMenu() {
+    if (ollamaOnly)
+      return action('Ollama', K.api, () => guard(() => configure('Ollama')));
     PopupMenuEntry<String> category(String s) =>
         PopupMenuItem<String>(height: 30, enabled: false, child: hint(s));
     return menu(
@@ -679,6 +681,7 @@ class _TimelineState extends State<ChatTimeline> {
                 ChatLine(
                   key: ValueKey(r.events[i]['hash']),
                   text: messageBody(row),
+                  locator: (r.events[i]['hash'] as String).substring(0, 24),
                   git: gitCaption(row['responseID'] ?? ''),
                   summary: contextOf(row)['changes'] is Obj
                       ? contextOf(row)['changes'] as Obj
@@ -716,12 +719,14 @@ class _TimelineState extends State<ChatTimeline> {
 class ChatLine extends StatefulWidget {
   final bool mine;
   final String text, git;
+  final String? locator;
   final Obj summary;
   final VoidCallback signed;
   final VoidCallback? inspect;
   final ValueChanged<String> copy;
   final ValueChanged<String>? pin;
   const ChatLine({
+    this.locator,
     required this.text,
     required this.git,
     required this.summary,
@@ -738,6 +743,34 @@ class ChatLine extends StatefulWidget {
 
 class _LineState extends State<ChatLine> {
   bool active = false, focused = false;
+  Future<void> review(String value, {bool code = false}) async {
+    final id = widget.locator!;
+    final plain = !code && canMarkProse(value);
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Copy with watermark?'),
+        content: Text(
+          plain
+              ? 'Adds an invisible tag for local comparison. Other apps can remove it.'
+              : 'For review only. This copy contains extra spaces and tabs that may change code behavior. Use Copy code for runnable text.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Copy for review'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && mounted)
+      widget.copy(plain ? markProse(value, id) : reviewCopy(value, id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final mine = widget.mine;
@@ -785,7 +818,13 @@ class _LineState extends State<ChatLine> {
                   ),
                 )
               else
-                Prose(text, copy: widget.copy),
+                Prose(
+                  text,
+                  copy: widget.copy,
+                  review: widget.locator == null
+                      ? null
+                      : (raw) => review(raw, code: true),
+                ),
               if (!mine && widget.git.isNotEmpty)
                 _ChangeCard(widget.git, widget.summary, widget.inspect),
               IgnorePointer(
@@ -807,6 +846,12 @@ class _LineState extends State<ChatLine> {
                           'Copy signed prompt',
                           K.fingerprint,
                           widget.signed,
+                        ),
+                      if (!mine && widget.locator != null)
+                        iconButton(
+                          'Copy response for review with watermark',
+                          K.fingerprint,
+                          () => review(text),
                         ),
                       if (widget.pin != null)
                         iconButton(

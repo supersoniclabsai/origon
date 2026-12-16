@@ -15,6 +15,7 @@ import 'art.dart';
 import 'brain.dart';
 import 'studio.dart';
 import 'monitor.dart';
+import 'trace.dart';
 import 'desktop.dart';
 import 'notebook.dart';
 import 'prose.dart';
@@ -113,7 +114,9 @@ class _DeskState extends State<Desk> {
   final replyContexts = <String, Map<String, String>>{};
   final timeQueue = <String, String>{};
   Timer? stampTimer;
-  bool autoGit = true,
+  bool ollamaOnly = false,
+      promptMarks = false,
+      autoGit = true,
       autoTime = true,
       stampDelayed = false,
       stamping = false,
@@ -673,15 +676,25 @@ class _DeskState extends State<Desk> {
     }
     if (!await ensure()) return;
     final copying = kind == 'Prompt';
+    final tag = copying && promptMarks ? hex(rng(12)) : '';
+    final content = markProse(body.text, tag);
+    final metadata = projectMeta();
     final r = await vault.add(
-      title: title.text,
-      text: body.text,
-      files: List.of(files),
+      title: title.text.trim().isEmpty && copying
+          ? lineOf(body.text, 72)
+          : title.text,
+      text: content,
+      files: [...files, if (copying) textArtifact('prompt.txt', body.text)],
       license: license,
       notice: notice,
       type: copying ? 'copy' : 'note',
       provider: copying ? dest : '',
-      request: projectMeta(),
+      request: content == body.text
+          ? metadata
+          : jsonEncode({
+              if (metadata.isNotEmpty) ...jsonDecode(metadata) as Obj,
+              'watermark': tag,
+            }),
     );
     body.clear();
     title.clear();
@@ -760,6 +773,7 @@ class _DeskState extends State<Desk> {
     }
     if (existing != null && jobs.containsKey(existing.id)) return;
     final name = effective(existing?.first['provider'] ?? agent);
+    checkRoute(name, ollamaOnly);
     final local = agents.containsKey(name), credit = name == 'Origon credits';
     if (local && resolved[name] == null) {
       await configure(name);
@@ -835,9 +849,11 @@ class _DeskState extends State<Desk> {
         autoGit &&
         (!retry || contextOf(existing!.rows.last)['autoGit'] == true);
     var commit = canCommit && (retry || !asksToSkipGit(msg));
+    final tag = !retry && promptMarks ? hex(rng(12)) : '';
+    final outgoing = markProse(msg, tag);
     final input = retry
         ? existing!.rows.last['text'] as String
-        : pack(msg, existing, used: used);
+        : outgoing + pack(msg, existing, used: used).substring(msg.length);
     String packed() => retry || (!local && directory.isEmpty)
         ? input
         : withPractice(input, local: local, editing: editing, commit: commit);
@@ -856,6 +872,8 @@ class _DeskState extends State<Desk> {
       useMemory,
       for (final m in memoriesFor(existing, msg)) m.hash,
       autoTime,
+      promptMarks,
+      ollamaOnly,
     ]);
     final mayRemember =
         local &&
@@ -890,6 +908,12 @@ class _DeskState extends State<Desk> {
               hint(
                 'Shares the signed message, usage notice, public key and included context. ${credit ? 'Uses Origon credits.' : 'Your provider may charge for usage.'}',
               ),
+              if (outgoing != msg ||
+                  (retry &&
+                      contextOf(existing!.rows.last)['watermark'] != null))
+                hint(
+                  'Includes an invisible Origon mark. It may affect token usage.',
+                ),
               if (autoTime)
                 hint('FreeTSA receives hashes and your IP address.'),
               if (!retry && input.contains('[Memory · '))
@@ -927,13 +951,16 @@ class _DeskState extends State<Desk> {
     final id = existing?.id;
     final String contextId = jsonEncode({
       if (existing != null)
-        ...(contextOf(existing.first)..remove('references'))
+        ...(contextOf(existing.first)
+          ..remove('references')
+          ..remove('watermark'))
       else if (directory.isNotEmpty) ...{
         'project': path.basename(directory),
         'scope': scope(directory),
       },
       if (local) 'commit': await gitHead(cwd),
       if (local) 'autoGit': commit,
+      if (outgoing != msg) 'watermark': tag,
       'packed': true,
       if (used.isNotEmpty) 'references': used,
       'budget': budget,
@@ -945,6 +972,7 @@ class _DeskState extends State<Desk> {
         ? existing!
         : await vault.add(
             text: packed(),
+            files: [textArtifact('prompt.txt', msg)],
             title: taskTitle.text.isEmpty ? lineOf(msg, 72) : taskTitle.text,
             license: license,
             notice: notice,
@@ -990,6 +1018,7 @@ class _DeskState extends State<Desk> {
     try {
       vault.check(token);
       if (job.canceled) throw const Notice('Run stopped.');
+      checkRoute(name, ollamaOnly);
       job.status = 'Waiting for $name';
       redraw();
       String text = '', req = '', res = '';
@@ -1043,7 +1072,12 @@ class _DeskState extends State<Desk> {
         creditLabel =
             '${answer['balance']} credits · ${answer['demo'] == true ? 'Demo' : creditModel}';
       } else {
-        (text, req, res) = await remote(r, job, keys[name] ?? '');
+        (text, req, res) = await remote(
+          r,
+          job,
+          keys[name] ?? '',
+          ollamaOnly: ollamaOnly,
+        );
       }
       vault.check(token);
       demand(!job.canceled, 'Run stopped.');
@@ -1116,12 +1150,19 @@ class _DeskState extends State<Desk> {
     }
   }
 
-  Future<Signed> saveReport(String name, String content) => vault.add(
-    title: '$name · ${pretty(now())}',
-    license: 'Monitoring report',
-    notice: 'For review only. Matches require independent verification.',
-    text: content,
-  );
+  Future<Signed> saveReport(String name, String content, {List<Obj>? hits}) =>
+      vault.add(
+        request: hits == null
+            ? ''
+            : jsonEncode({
+                'comparison': hits.take(50).toList(),
+                'total': hits.length,
+              }),
+        title: '$name · ${pretty(now())}',
+        license: 'Monitoring report',
+        notice: 'For review only. Matches require independent verification.',
+        text: content,
+      );
   Future<void> schedule(bool enable) async {
     if (enable) {
       final u = handle.text.trim();
@@ -1165,9 +1206,14 @@ class _DeskState extends State<Desk> {
     busy = 'Comparing locally';
     redraw();
     try {
-      final result = await Isolate.run(() => compareText(records, doc));
+      final (result, hits) = await Isolate.run(
+        () => compareSample(records, doc),
+      );
       vault.check(token);
-      nav('Record', record: await saveReport('Local comparison', result));
+      nav(
+        'Record',
+        record: await saveReport('Local comparison', result, hits: hits),
+      );
     } finally {
       busy = null;
       redraw();
@@ -1556,6 +1602,107 @@ class _DeskState extends State<Desk> {
     ], gap: 24);
   }
 
+  Widget comparisonView(Signed r) {
+    final meta = contextOf(r.first);
+    final hits = (meta['comparison'] as List).whereType<Obj>().toList();
+    final originals = <String, (Signed, int)>{
+      for (final record in vault.entries)
+        for (final (i, event) in record.events.indexed)
+          event['hash']: (record, i),
+    };
+    Widget item(Obj hit) {
+      final original = originals[hit['hash']];
+      final rank = hit['rank'];
+      final kind = switch (rank) {
+        0 => 'Exact match',
+        1 => 'Similar code',
+        2 => 'Watermark',
+        _ => 'Shared passage',
+      };
+      final note = (hit['detail'] ?? '')
+          .toString()
+          .replaceFirst('Similar code · ', '')
+          .replaceFirst('Exact SHA-256 match · ', '');
+      return box(
+        vertical([
+          horizontal([
+            Expanded(
+              child: badge(
+                kind,
+                rank == 0 ? K.verified_outlined : K.fingerprint,
+                color: rank == 0 ? green : blue,
+              ),
+            ),
+            if (original != null)
+              hint(pretty(original.$1.rows[original.$2]['date'])),
+          ]),
+          label((hit['title'] ?? '').toString()),
+          txt(note, color: soft, size: 13),
+          if (original == null)
+            hint('The original is no longer in this vault.')
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(K.book, size: 16),
+                label: const Text('View original'),
+                onPressed: () {
+                  final (record, i) = original;
+                  dialog(
+                    record.title,
+                    vertical([
+                      if (record.rows[i]['type'] == 'answer' && i > 0) ...[
+                        label('Prompt'),
+                        SelectableText(messageBody(record.rows[i - 1])),
+                        const Divider(),
+                        label(record.first['provider']),
+                      ],
+                      if (isVersion(record)) ...[
+                        hint(
+                          'This version stores file fingerprints. Check the original files in the project.',
+                        ),
+                        SelectableText(
+                          'Project root · ${contextOf(record.first)['root']}',
+                        ),
+                      ] else
+                        SelectableText(messageBody(record.rows[i])),
+                      hint('Signed event'),
+                      SelectableText(hit['hash']),
+                    ]),
+                    ok: 'Done',
+                    cancel: false,
+                  );
+                },
+              ),
+            ),
+        ], gap: 8),
+      );
+    }
+
+    return vertical([
+      if (hits.isEmpty)
+        label('No matches within the scan limits')
+      else
+        label(
+          '${meta['total']} ${meta['total'] == 1 ? 'record' : 'records'} to review',
+        ),
+      hint(
+        'An exact match confirms the same content. Similarities and watermarks need review.',
+      ),
+      for (final hit in hits.take(10)) item(hit),
+      if (hits.length > 10)
+        ExpansionTile(
+          title: label('More matches'),
+          children: [for (final hit in hits.skip(10)) item(hit)],
+        ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: label('Full comparison'),
+        children: [entry(r, 0, r.first, false)],
+      ),
+    ]);
+  }
+
   Widget recordView(Signed r) {
     final job = jobs[r.id], own = vault.pub == r.pub;
     final project = projectName(r);
@@ -1615,7 +1762,10 @@ class _DeskState extends State<Desk> {
         hint(
           'Check the public key against a trusted copy before relying on the signing name.',
         ),
-      for (final (i, row) in r.rows.indexed) entry(r, i, row, fromHere),
+      if (!external && isReport(r) && contextOf(r.first)['comparison'] is List)
+        comparisonView(r)
+      else
+        for (final (i, row) in r.rows.indexed) entry(r, i, row, fromHere),
       const Divider(),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
@@ -1672,6 +1822,9 @@ class _DeskState extends State<Desk> {
       _ => isReport(r) ? 'Monitoring report' : 'Signed content',
     };
     final excerpt = prompt || answer ? messageBody(row) : text;
+    final readable = prompt && contextOf(row)['watermark'] != null
+        ? unmark(text)
+        : text;
     return box(
       vertical([
         horizontal([
@@ -1694,10 +1847,16 @@ class _DeskState extends State<Desk> {
             excerpt,
             style: const TextStyle(fontSize: 14.5, height: 1.55),
           ),
-        if (excerpt != text)
+        if (excerpt != readable)
           ExpansionTile(
             title: label(answer ? 'Agent change report' : 'Included context'),
-            children: [SelectableText(text.substring(excerpt.length))],
+            children: [
+              SelectableText(
+                readable.startsWith(excerpt)
+                    ? readable.substring(excerpt.length)
+                    : readable,
+              ),
+            ],
           ),
         for (final file in row['files'])
           linkRow(
@@ -1804,7 +1963,7 @@ class _DeskState extends State<Desk> {
         ),
       ),
       if (monitorTab == 'Compare') ...[
-        field(source, 'Publication or other text', lines: 8),
+        field(source, 'Paste code, a prompt or published text', lines: 8),
         flow([
           action(
             'Choose text or PDF',
@@ -1825,7 +1984,7 @@ class _DeskState extends State<Desk> {
           ),
         ]),
         hint(
-          'Searches signed content for matching passages of seven words and visible prompt fingerprints.',
+          'Checks signed records for exact matches, watermarks, similar code and shared passages. Runs on this device.',
         ),
       ] else if (monitorTab == 'The Stack') ...[
         label('The Stack v3'),
@@ -1910,6 +2069,40 @@ class _DeskState extends State<Desk> {
     heading('Settings'),
     sizeControl(),
     timeControl(),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: label('Ollama only'),
+      subtitle: hint(
+        'Block other chat providers. Use a trusted local server with Ollama cloud disabled. Timestamps and Monitor stay separate.',
+      ),
+      value: ollamaOnly,
+      onChanged: (v) {
+        if (sending || jobs.isNotEmpty) {
+          toast('Finish active runs before changing providers.');
+          return;
+        }
+        ollamaOnly = v;
+        approved.clear();
+        if (v) {
+          api = 'Ollama';
+          switchAccess('API key');
+        }
+        prefChange();
+      },
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: label('Invisible prompt marks'),
+      subtitle: hint(
+        'Add a random tag to eligible plain text before signing. Extra characters may affect tokens and replies.',
+      ),
+      value: promptMarks,
+      onChanged: (v) {
+        promptMarks = v;
+        approved.clear();
+        prefChange();
+      },
+    ),
     SwitchListTile(
       value: autoGit,
       contentPadding: EdgeInsets.zero,

@@ -13,6 +13,12 @@ extension WorkSession on _DeskState {
         zoom = ((settings['zoom'] as num?) ?? 1).toDouble().clamp(.8, 1.5);
         autoTime = settings['timestamps'] != false;
         autoGit = settings['autoGit'] != false;
+        ollamaOnly = settings['ollamaOnly'] == true;
+        promptMarks = settings['promptMarks'] == true;
+        if (ollamaOnly) {
+          api = agent = 'Ollama';
+          access = 'API key';
+        }
         useMemory = settings['memory'] != false;
       }
     } catch (_) {}
@@ -33,6 +39,8 @@ extension WorkSession on _DeskState {
           'timestamps': autoTime,
           'memory': useMemory,
           'autoGit': autoGit,
+          'ollamaOnly': ollamaOnly,
+          'promptMarks': promptMarks,
         }),
         flush: true,
       );

@@ -154,7 +154,9 @@ function checkFile(source,expected,candidate) {
     console.log('Valid receipt.',data.events,'event(s). Last hash',data.head)
     return data.publicKey
   }
-  assert.equal(candidate,undefined,'Choose a project certificate to compare a file.')
+  const bytes=candidate===undefined?undefined:readFileSync(candidate)
+  const fileHash=bytes===undefined?undefined:hash(bytes)
+  const matches=[]
   const {format,publicKey,events,seal,...extra}=JSON.parse(source)
   assert.equal(format,'origon/1')
   assert.deepEqual(extra,{})
@@ -181,14 +183,30 @@ function checkFile(source,expected,candidate) {
       sig(row.text+'\n\n[Origon '+marker+']\nFor '+row.provider+'\n'+row.notice+'\nPublic key '+publicKey,promptSignature)
       console.log('Signed prompt',marker)
     }else assert.equal(promptSignature,undefined)
+    if(bytes!==undefined){
+      for(const file of row.files){
+        if(file.bytes===bytes.length && file.digest===fileHash)
+          matches.push({event:digest,type:row.type,previous:row.previous,name:file.name})
+      }
+    }
     if (stamp!==undefined) timestamp(stamp,digest)
     previous=digest
+  }
+  if(bytes!==undefined){
+    assert.ok(matches.length,'No signed file matches the supplied bytes.')
+    for(const match of matches) console.log('Exact file match',JSON.stringify(match))
   }
   console.log('Valid record.',events.length,'event(s). Last hash',previous)
   return publicKey
 }
 function checkText(source,expected) {
-  const s=source.replace(/\r\n/g,'\n')
+  if(source.includes('\r\n')) {
+    try {return verifyText(source,expected)}
+    catch {return verifyText(source.replace(/\r\n/g,'\n'),expected)}
+  }
+  return verifyText(source,expected)
+}
+function verifyText(s,expected) {
   const m=s.match(/^([\s\S]*\n\n\[Origon (OG1-[A-F0-9]{32})\]\nFor [\s\S]*\nPublic key ([A-Za-z0-9+\/=]+))\nEd25519 ([A-Za-z0-9+\/=]+)\n\[\/Origon\]$/)
   assert.ok(m,'Incomplete prompt footer')
   checker(m[3],expected)(m[1],m[4])

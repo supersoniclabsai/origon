@@ -8,6 +8,7 @@ import 'brain.dart';
 import 'engine.dart';
 import 'versioning.dart';
 import 'visual_match.dart';
+import 'trace.dart';
 
 const projectLicense = 'Origon project v1';
 const projectFormat = 'origon-project-proof/1';
@@ -132,6 +133,41 @@ Future<List<Obj>> scanProject(String root) => Isolate.run(() async {
     'The project changed during signing. Try again.',
   );
   return files;
+});
+
+Future<Obj> _newCodeIndex(String root, List<Obj> changed) => Isolate.run(() {
+  final index = <String, dynamic>{};
+  var budget = 12000, remaining = 1024 * 1024;
+  final code = RegExp(
+    r'\.(dart|js|jsx|mjs|ts|tsx|py|rb|go|kt|java|rs|c|h|cpp|hpp|cs|swift|scala|php|lua|sql|sh|vue|svelte)$',
+    caseSensitive: false,
+  );
+  for (final file in changed) {
+    final name = file['name'] as String;
+    if (budget < 3 || remaining <= 0) break;
+    if (!code.hasMatch(name) ||
+        file['bytes'] > 196608 ||
+        file['bytes'] > remaining ||
+        index.containsKey(file['digest']))
+      continue;
+    try {
+      final data = safeFile(root, name).readAsBytesSync();
+      remaining -= data.length;
+      if (sha256.convert(data).toString() != file['digest']) continue;
+      final shapes = codeShapes(utf8.decode(data));
+      if (shapes.length < 3) continue;
+      final compact = Map.fromEntries(shapes.entries.take(budget));
+      index[file['digest']] = compact;
+      budget -= compact.length;
+    } on FormatException {
+      continue;
+    } on FileSystemException {
+      continue;
+    } on Notice {
+      continue;
+    }
+  }
+  return index;
 });
 
 List<int> _bytes(String h) {
@@ -392,6 +428,11 @@ class ProjectLog {
         'trigger': trigger,
         'decision': _statement(note),
       };
+      final shapes = await _newCodeIndex(root, [
+        for (final file in files)
+          if (!identical(file, prior[file['name']])) file,
+      ]);
+      vault.check(generation);
       final record = await vault.add(
         title: '${p.basename(root)} · Version $number',
         license: projectLicense,
@@ -402,6 +443,7 @@ class ProjectLog {
         privateIndex: {
           'scope': scope(root),
           'files': files,
+          if (shapes.isNotEmpty) 'shapes': shapes,
           if (note != null) 'note': note,
         },
       );

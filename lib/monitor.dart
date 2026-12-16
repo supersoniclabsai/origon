@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:unorm_dart/unorm_dart.dart' as norm;
 import 'agents.dart';
 import 'engine.dart';
+import 'trace.dart';
+import 'brain.dart';
+import 'provenance.dart';
 
 const stackSite = 'https://huggingface.co/spaces/HuggingFaceCode/in-the-stack';
 const stackApi =
@@ -42,6 +45,8 @@ Future<String> stackLookup(String user) async {
 
 String clean(String html) => html
     .replaceAll(RegExp('<[^>]*>'), ' ')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
     .replaceAll('&#39;', "'")
     .replaceAll('&quot;', '"')
@@ -79,10 +84,10 @@ Future<List<Obj>> sources(bool oa) async {
             ).firstMatch(html)?[1] ??
             url,
       );
-      final body = RegExp(r'<p(?:\s[^>]*)?>(.*?)</p>', dotAll: true)
+      final body = RegExp(r'<(p|pre)(?:\s[^>]*)?>(.*?)</\1>', dotAll: true)
           .allMatches(html)
           .take(400)
-          .map((m) => clean(m[1]!))
+          .map((m) => clean(m[2]!))
           .where((s) => s.length > 35)
           .join('\n');
       if (body.length > 180)
@@ -101,18 +106,42 @@ List<String> foldWords(List<RegExpMatch> w) => w
           .replaceAll(RegExp(r'\p{M}', unicode: true), ''),
     )
     .toList();
-String compareText(List<Signed> records, List<Obj> articles) {
+(String, List<Obj>) compareSample(List<Signed> records, List<Obj> articles) {
+  final hits = <Obj>[];
+  final result = compareText(records, articles, hits: hits);
+  hits.sort((a, b) => (a['rank'] as int).compareTo(b['rank']));
+  return (result, hits);
+}
+
+String compareText(
+  List<Signed> records,
+  List<Obj> articles, {
+  List<Obj>? hits,
+}) {
   final log = StringBuffer();
   final documents = [
     for (final r in records)
-      if (!isReport(r))
-        for (final (i, e) in r.rows.indexed)
-          if (e['text'].toString().trim().isNotEmpty) (r, i, words(e['text'])),
+      if (!isReport(r) && !isVersion(r))
+        for (final (i, row) in r.rows.indexed)
+          (
+            r,
+            i,
+            row['type'] == 'prompt' ? messageBody(row) : row['text'] as String,
+          ),
   ];
-  final folded = documents.map((x) => foldWords(x.$3)).toList();
-  int matches = 0;
+  final projects = [
+    for (final r in records)
+      if (isVersion(r) && r.privateIndex != null)
+        ProjectVersion(r)..validateIndex(),
+  ];
+  final shapes = <String, Shapes>{};
+  var matches = 0;
   for (final article in articles) {
-    final source = article['text'] as String;
+    final raw = article['text'] as String;
+    final exact = digest(raw);
+    final ids = locators(raw);
+    final source = unmark(raw);
+    final target = codeShapes(source);
     final sw = words(source), v = foldWords(sw);
     final index = <String, int>{};
     for (var j = 0; j <= v.length - 7; j++) {
@@ -123,46 +152,151 @@ String compareText(List<Signed> records, List<Obj> articles) {
     ).allMatches(source).map((m) => m[0]!.toUpperCase()).toSet();
     log.writeln('\n${article['title']}');
     if (article['url'] != null) log.writeln(article['url']);
+    log.writeln('Compared text SHA-256 · $exact');
     int found = 0;
-    for (final (n, (r, i, w)) in documents.indexed) {
-      final a = folded[n], row = r.rows[i], event = r.events[i];
-      final markerMatch =
-          event['promptSignature'] != null && tags.contains(marker(event));
-      var covered = 0;
-      final samples = <String>[];
-      for (int k = 0; k <= a.length - 7; k++) {
-        final j = index[a.sublist(k, k + 7).join(' ')];
-        if (j == null) continue;
-        var len = 7;
-        while (k + len < a.length &&
-            j + len < v.length &&
-            a[k + len] == v[j + len]) {
-          len++;
-        }
-        if (samples.length < 4) {
-          final stop = len > 80 ? 80 : len;
-          samples.add(
-            'Record · ${(row['text'] as String).substring(w[k].start, w[k + stop - 1].end)}\nSource · ${source.substring(sw[j].start, sw[j + stop - 1].end)}',
-          );
-        }
-        k += len - 1;
-        covered += len;
-      }
-      if (covered > 0 || markerMatch) {
-        found++;
-        matches++;
-        log.writeln('\n${r.title} · ${row['type']} ${i + 1} · ${row['date']}');
-        if (markerMatch)
-          log.writeln('Fingerprint · ${marker(event)} / ${row['provider']}');
-        if (covered > 0)
-          log.writeln(
-            '$covered of ${a.length} words matched. Up to four samples follow.\n${samples.join('\n\n')}',
-          );
-      }
+    void report(
+      Signed r,
+      int i,
+      List<String> lines, {
+      required bool identical,
+      String? similar,
+    }) {
+      if (lines.isEmpty) return;
+      found++;
+      matches++;
+      final row = r.rows[i], hash = r.events[i]['hash'];
+      log.writeln('\n${r.title} · ${row['type']} ${i + 1} · ${row['date']}');
+      final ranked = identical
+          ? 0
+          : similar != null
+          ? 1
+          : lines.first.startsWith('Invisible') ||
+                lines.first.startsWith('Fingerprint')
+          ? 2
+          : 3;
+      hits?.add({
+        'hash': hash,
+        'title': r.title,
+        'rank': ranked,
+        'detail': (identical ? lines.first : similar ?? lines.first)
+            .split('\n')
+            .first,
+      });
+      log.writeln(lines.join('\n'));
+      log.writeln('Signed event · $hash');
+      if (row['type'] == 'answer')
+        log.writeln('Linked prompt · ${row['previous']}');
+      if (r.dates[hash] != null)
+        log.writeln('Verified timestamp · ${r.dates[hash]}');
     }
-    if (found == 0) log.writeln('No matching passages or markers.');
+
+    String similarity(Overlap hit, [String? original]) {
+      final where = original == null
+          ? ' in the file'
+          : ' in the record (${codeLines(original, hit.source, hit.span)})';
+      return 'Similar code · ${hit.count} shared patterns$where and in the sample (${codeLines(source, hit.sample, hit.span)}).';
+    }
+
+    for (final (r, i, text) in documents) {
+      final row = r.rows[i], event = r.events[i];
+      final hash = event['hash'] as String;
+      final tag = contextOf(row)['watermark'];
+      final block = (row['files'] as List)
+          .whereType<Obj>()
+          .where((f) => f['digest'] == exact)
+          .firstOrNull;
+      final lines = <String>[
+        if (block != null)
+          'Exact SHA-256 match · ${block['name']}'
+        else if (row['text'] == raw)
+          'Exact signed text match',
+        if (event['promptSignature'] != null && tags.contains(marker(event)))
+          'Fingerprint · ${marker(event)} / ${row['provider']}',
+        if (ids.contains(hash.substring(0, 24)) ||
+            (tag is String && ids.contains(tag)))
+          'Invisible watermark found · locator only',
+      ];
+      String? similar;
+      if (block == null && raw != row['text'] && text.isNotEmpty) {
+        if (target.length >= 3) {
+          final hit = codeOverlap(
+            shapes.putIfAbsent(hash, () => codeShapes(text)),
+            target,
+          );
+          if (hit != null) {
+            similar = similarity(hit, text);
+            lines.add(similar);
+          }
+        }
+        final w = words(text), a = foldWords(w);
+        var covered = 0;
+        final samples = <String>[];
+        for (int k = 0; k <= a.length - 7; k++) {
+          final j = index[a.sublist(k, k + 7).join(' ')];
+          if (j == null) continue;
+          var len = 7;
+          while (k + len < a.length &&
+              j + len < v.length &&
+              a[k + len] == v[j + len]) {
+            len++;
+          }
+          if (samples.length < 2) {
+            final stop = len > 50 ? 50 : len;
+            samples.add(
+              'Record · ${text.substring(w[k].start, w[k + stop - 1].end)}\nSource · ${source.substring(sw[j].start, sw[j + stop - 1].end)}',
+            );
+          }
+          k += len - 1;
+          covered += len;
+        }
+        if (covered > 0)
+          lines.add(
+            '$covered of ${a.length} words matched.\n${samples.join('\n\n')}',
+          );
+      }
+      report(
+        r,
+        i,
+        lines,
+        identical: block != null || raw == row['text'],
+        similar: similar,
+      );
+    }
+    final seen = <String>{};
+    for (final version in projects.reversed) {
+      final local = version.record.privateIndex?['shapes'] as Obj? ?? {};
+      final lines = <String>[];
+      var same = false;
+      for (final f in version.files) {
+        final key = f['digest'] as String;
+        final identity = '${version.info['series']}/${f['name']}/$key';
+        if (seen.contains(identity)) continue;
+        if (key == exact) {
+          lines.insert(0, 'Exact SHA-256 match · ${f['name']}');
+          same = true;
+        } else if (local[key] is Obj && target.length >= 3) {
+          final hit = codeOverlap(
+            (local[key] as Obj).cast<String, int>(),
+            target,
+          );
+          if (hit == null) continue;
+          lines.add('${f['name']} · ${similarity(hit)}');
+        } else {
+          continue;
+        }
+        seen.add(identity);
+      }
+      report(
+        version.record,
+        0,
+        lines,
+        identical: same,
+        similar: same ? null : lines.firstOrNull,
+      );
+    }
+    if (found == 0) log.writeln('No matches found within the scan limits.');
   }
-  return '$matches matching event / source pairs · ${articles.length} sources · ${documents.length} signed entries\n$log\nMarkers can be copied. Matching seven consecutive words is a lead, not proof of copying or training. Translations and paraphrases can be missed.';
+  return '$matches matching record / source pairs · ${articles.length} sources · ${documents.length} signed entries · ${projects.length} project versions\n$log\nWatermarks can be moved or removed. Common code and phrases can match independently. Compare originals before drawing conclusions. These checks cannot establish copying, model training or authorship.';
 }
 
 bool isReport(Signed r) => r.first['license'] == 'Monitoring report';
