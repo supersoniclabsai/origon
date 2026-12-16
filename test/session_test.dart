@@ -8,6 +8,8 @@ import 'package:origon/main.dart';
 import 'package:origon/engine.dart';
 import 'package:origon/brain.dart';
 import 'package:origon/notebook.dart';
+import 'package:origon/desktop.dart';
+import 'package:origon/file_marks.dart';
 import 'visual_test.dart' show fonts;
 
 void main() {
@@ -165,6 +167,25 @@ void main() {
       state.reply.text = 'Compare the evening samples.';
       await capture('rich');
       expect(find.byTooltip('Copy code'), findsOneWidget);
+      if (!Platform.isWindows) {
+        final messenger = t.binding.defaultBinaryMessenger;
+        const code = 'for sample in samples:\n    normalize(sample, gain=94)';
+        final id = artifactId(a.hash, digest(code));
+        MethodCall? sent;
+        messenger.setMockMethodCallHandler(desktop, (call) async {
+          if (call.method == 'clipboardMark') return 'OGM1-$id';
+          sent = call;
+          return true;
+        });
+        await t.tap(find.byTooltip('Copy code'));
+        await t.pumpAndSettle();
+        expect(sent?.method, 'copyMarked');
+        expect(sent?.arguments, [code, 'OGM1-$id']);
+        expect(await clipboardMark(), id);
+        messenger.setMockMethodCallHandler(desktop, null);
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpAndSettle();
+      }
       await t.tap(find.byTooltip('Add context and options'));
       await t.pumpAndSettle();
       await t.tap(find.text('Add from chat or memory'));

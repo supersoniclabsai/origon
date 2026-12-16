@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:origon/agents.dart';
 import 'package:origon/brain.dart';
 import 'package:origon/engine.dart';
+import 'package:origon/file_marks.dart';
 import 'package:origon/monitor.dart';
 import 'package:origon/provenance.dart';
 import 'package:origon/trace.dart';
@@ -40,6 +41,122 @@ void main() {
     return v;
   }
 
+  test(
+    'Every new prompt has a signed footer mark, including short and structured inputs',
+    () async {
+      final v = await create();
+      final ids = <String>{};
+      for (final msg in ['hi', '{"value":42}', '```py\nprint(7)\n```', 'hi']) {
+        final record = await v.add(
+          type: ids.isEmpty ? 'copy' : 'prompt',
+          text: msg,
+          provider: 'Local',
+        );
+        final sent = wire(record.events.single, v.pub);
+        final id = record.hash.substring(0, 24);
+        expect(record.first['text'], msg);
+        expect(sent.startsWith('$msg\n\n[Origon '), isTrue);
+        expect(locators(sent), {id});
+        expect(ids.add(id), isTrue);
+        expect(wire(record.events.first, v.pub), sent);
+        inspectPrompt(sent);
+        expect(() => inspectPrompt(unmark(sent)), throwsA(isA<Notice>()));
+        expect(report(v, hiddenMark(id)), contains('locator only'));
+        expect(report(v, hiddenMark(id)), contains(record.hash));
+        final file = File('${tmp.path}/check.json')
+          ..writeAsStringSync(jsonEncode(record.raw));
+        expect(
+          (await Process.run('node', [
+            'verify.mjs',
+            file.path,
+            v.pub,
+          ])).exitCode,
+          0,
+        );
+      }
+    },
+  );
+  test(
+    'Agent file marks keep bytes, whitespace, mode and histories intact',
+    () async {
+      final v = await create();
+      final project = Directory('${tmp.path}/project')..createSync();
+      final root = project.resolveSymbolicLinksSync();
+      final unchanged = File('$root/before.py')..writeAsStringSync('pass\n');
+      final updated = File('$root/module.py')..writeAsStringSync('x=1\n');
+      final prior = await beforeAgent(root);
+      updated.writeAsStringSync('x=2\n');
+      final examples = {
+        'main.py': '#!/usr/bin/env python3\nif True:\n    print("á")  \n',
+        'config.json': '{"source": "✓"}',
+        'build.sh': '#!/bin/sh\nprintf "%s" \\\n  ok\n',
+        'Makefile': 'all:\n\t@echo ok\n',
+        'config.yaml': 'name: |\r\n  text  \r\n',
+        'bom.ts': '\ufeffconst value = 1;\r\n',
+      };
+      for (final entry in examples.entries) {
+        File('$root/${entry.key}').writeAsBytesSync(utf8.encode(entry.value));
+      }
+      File('$root/.env').writeAsStringSync('ignored');
+      final stale = File('$root/stale.rb')..writeAsStringSync('x = 7');
+      final observed = await observedFiles(root, prior);
+      expect(observed.length, examples.length + 2);
+      final prompt = await v.add(
+        type: 'prompt',
+        text: 'Build the project.',
+        provider: 'Test',
+      );
+      final result = await v.add(
+        previous: prompt,
+        type: 'answer',
+        text: 'Done',
+        files: observed,
+      );
+      stale.writeAsStringSync('x = 9');
+      final stat = updated.statSync();
+      expect(await attachFileMarks(root, result), examples.length + 1);
+      expect(updated.statSync().mode, stat.mode);
+      expect(updated.statSync().modified, stat.modified);
+      expect(readFileMark(unchanged.path), isNull);
+      expect(readFileMark(stale.path), isNull);
+      for (final entry in examples.entries) {
+        final file = File('$root/${entry.key}');
+        expect(file.readAsBytesSync(), utf8.encode(entry.value));
+        expect(
+          readFileMark(file.path),
+          artifactId(result.hash, digest(entry.value)),
+        );
+      }
+      final exported = File('${tmp.path}/record.json')
+        ..writeAsStringSync(jsonEncode(result.raw));
+      Future<int> check() async => (await Process.run('node', [
+        'verify.mjs',
+        exported.path,
+        v.pub,
+        '--file',
+        updated.path,
+      ])).exitCode;
+      expect(await check(), 0);
+      updated.writeAsStringSync('different');
+      expect(await check(), isNonZero);
+      final hint = compareText(v.entries, [
+        {
+          'fileMark': readFileMark(updated.path),
+          'text': 'different',
+          'title': 'changed',
+        },
+      ]);
+      expect(hint, contains('Invisible artifact watermark'));
+      expect(hint, isNot(contains('Exact SHA-256 match')));
+      if (!Platform.isWindows) {
+        updated.deleteSync();
+        Link(updated.path).createSync(unchanged.path);
+        await attachFileMarks(root, result);
+        expect(readFileMark(unchanged.path), isNull);
+        expect(readFileMark(updated.path), isNull);
+      }
+    },
+  );
   test(
     'Only the model name reaches preflight. Remote targets never see a prompt',
     () async {
@@ -181,7 +298,7 @@ void main() {
       );
       expect(messageBody(r.first), text);
       final sent = wire(r.events.first, v.pub);
-      expect(locators(sent), {id});
+      expect(locators(sent), {id, r.hash.substring(0, 24)});
       expect(() => inspectPrompt(unmark(sent)), throwsA(isA<Notice>()));
       final pasted = marked.split(' ').first + ' Unrelated body.';
       expect(report(v, pasted), contains('locator only'));

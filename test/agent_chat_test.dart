@@ -14,10 +14,10 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('origon-dialog');
       addTearDown(() => dir.deleteSync(recursive: true));
       final folder = Directory('${dir.path}/workspace')..createSync();
-      final received = File('${folder.path}/received.txt');
+      final received = File('${dir.path}/received.txt');
       final stub = File('${dir.path}/local-test');
       stub.writeAsStringSync(
-        '#!/bin/sh\ncat > received.txt\nprintf "Local test response"\n',
+        '#!/bin/sh\ncat > ../received.txt\nprintf "Local test response"\n',
       );
       late Vault vault;
       await tester.runAsync(() async {

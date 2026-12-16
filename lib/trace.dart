@@ -79,14 +79,19 @@ bool canMarkProse(String s) =>
     RegExp(r'\p{L}{2,}', unicode: true).allMatches(s).take(5).length == 5 &&
     !RegExp(r'\S+\.\S+').hasMatch(s);
 
-String markProse(String value, String id) {
-  if (!canMarkProse(value) || !_locator.hasMatch(id)) return value;
-  final mark = String.fromCharCodes([
+String hiddenMark(String id) {
+  if (!_locator.hasMatch(id)) throw ArgumentError('Invalid locator.');
+  return String.fromCharCodes([
     0x2063,
     0x2063,
     for (final c in id.split('')) 0xfe00 + int.parse(c, radix: 16),
     0x2063,
   ]);
+}
+
+String markProse(String value, String id) {
+  if (!canMarkProse(value) || !_locator.hasMatch(id)) return value;
+  final mark = hiddenMark(id);
   var count = 0;
   return value.replaceAllMapped(
     RegExp(r'(?<=\p{L}) +(?=\p{L})', unicode: true),

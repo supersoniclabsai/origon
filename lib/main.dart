@@ -16,6 +16,7 @@ import 'brain.dart';
 import 'studio.dart';
 import 'monitor.dart';
 import 'trace.dart';
+import 'file_marks.dart';
 import 'desktop.dart';
 import 'notebook.dart';
 import 'prose.dart';
@@ -160,6 +161,13 @@ class _DeskState extends State<Desk> {
   void initState() {
     super.initState();
     locked = vault.exists && !vault.unlocked;
+    source.addListener(() {
+      if (source.text != comparedText) {
+        comparedText = null;
+        fileLocator = null;
+        compareName = 'Pasted text';
+      }
+    });
     detect();
     initSession();
     loadSchedule();
@@ -665,6 +673,30 @@ class _DeskState extends State<Desk> {
     toast('Copied to clipboard.');
   }
 
+  Future<void> copyArtifact(String value, String locator) async {
+    if (!await writeMarkedClipboard(value, locator)) {
+      await copy(value);
+      return;
+    }
+    toast('Copied with Origon metadata.');
+  }
+
+  Future<void> pasteComparison() async {
+    final generation = vault.generation;
+    final value = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    demand(
+      value != null && value.trim().isNotEmpty && value.length < 4000000,
+      'Copy a smaller text sample first.',
+    );
+    final mark = await clipboardMark();
+    vault.check(generation);
+    source.text = value!;
+    compareName = 'Clipboard';
+    comparedText = value;
+    fileLocator = mark;
+    redraw();
+  }
+
   Future<void> signContent() async {
     if (kind == 'Prompt' && body.text.trim().isEmpty) {
       toast('Write a prompt.');
@@ -889,6 +921,9 @@ class _DeskState extends State<Desk> {
             builder: (_, updateCommit) => vertical([
               if (local) ...[
                 SelectableText(cwd),
+                hint(
+                  'Origon signs changed source files and adds an ID to file metadata where supported.',
+                ),
                 txt(
                   model == 'Agent defaults'
                       ? 'This agent can read and edit files and run tools with its configured permissions.'
@@ -906,7 +941,7 @@ class _DeskState extends State<Desk> {
               if (credit) txt('$creditLabel\n$creditHost'),
               if (!local && !credit) txt(model),
               hint(
-                'Shares the signed message, usage notice, public key and included context. ${credit ? 'Uses Origon credits.' : 'Your provider may charge for usage.'}',
+                'Shares the signed message, marked footer, public key and included context. ${credit ? 'Uses Origon credits.' : 'Your provider may charge for usage.'}',
               ),
               if (outgoing != msg ||
                   (retry &&
@@ -1015,6 +1050,31 @@ class _DeskState extends State<Desk> {
   Future<void> runJob(Signed initial, Job job, int token, bool commit) async {
     final r = initial;
     final name = job.agent;
+    FileBaseline? baseline;
+    var saved = false;
+    var started = false;
+    Future<List<Obj>> changes() async {
+      if (baseline == null) return [];
+      try {
+        return await observedFiles(job.folder, baseline);
+      } on Exception {
+        if (token == vault.generation)
+          toast(
+            'File comparison failed. Check the project and sign a version.',
+          );
+        return [];
+      }
+    }
+
+    Future<void> attach(Signed record, int count) async {
+      if (count == 0) return;
+      final applied = await attachFileMarks(job.folder, record);
+      if (token == vault.generation && applied < count)
+        toast(
+          'Signed $count files. ${count - applied} stored in the vault only.',
+        );
+    }
+
     try {
       vault.check(token);
       if (job.canceled) throw const Notice('Run stopped.');
@@ -1023,6 +1083,20 @@ class _DeskState extends State<Desk> {
       redraw();
       String text = '', req = '', res = '';
       if (agents.containsKey(name)) {
+        if (job.folder.isNotEmpty) {
+          job.status = 'Checking project files';
+          redraw();
+          try {
+            baseline = await beforeAgent(job.folder);
+          } on Exception {
+            if (token == vault.generation)
+              toast(
+                'File tracking unavailable for this run. Check project limits.',
+              );
+          }
+          vault.check(token);
+          demand(!job.canceled, 'Run stopped.');
+        }
         GitTask? task;
         if (commit && autoGit) {
           try {
@@ -1033,6 +1107,9 @@ class _DeskState extends State<Desk> {
           }
         }
         vault.check(token);
+        job.status = 'Waiting for $name';
+        redraw();
+        started = true;
         text = await localRun(resolved[name]!, asContext(r), job);
         vault.check(token);
         demand(!job.canceled, 'Run stopped.');
@@ -1081,14 +1158,23 @@ class _DeskState extends State<Desk> {
       }
       vault.check(token);
       demand(!job.canceled, 'Run stopped.');
+      final files = await changes();
+      vault.check(token);
+      demand(!job.canceled, 'Run stopped.');
       final result = await vault.add(
         text: text,
         type: 'answer',
+        files: files,
         previous: r,
         request: req,
         response: res,
       );
-      if (agents.containsKey(name) && job.edit && job.folder.isNotEmpty) {
+      saved = true;
+      await attach(result, files.length);
+      vault.check(token);
+      if (agents.containsKey(name) &&
+          (job.edit || files.isNotEmpty) &&
+          job.folder.isNotEmpty) {
         await autoVersion(job.folder, 'agent', result);
         vault.check(token);
       }
@@ -1104,6 +1190,30 @@ class _DeskState extends State<Desk> {
     } catch (e) {
       if (token == vault.generation)
         errors[r.id] = job.canceled ? 'Run stopped.' : error(e);
+      if (started && !saved && token == vault.generation && baseline != null) {
+        try {
+          final files = await changes();
+          vault.check(token);
+          if (files.isNotEmpty) {
+            final record = await vault.add(
+              title: 'Files after interrupted run · ${r.title}',
+              text: 'Changes observed during an interrupted $name session.',
+              files: files,
+              request: jsonEncode({
+                'scope': scope(job.folder),
+                'promptEvent': r.hash,
+              }),
+              response: r.hash,
+            );
+            await attach(record, files.length);
+          }
+        } on Exception {
+          if (token == vault.generation)
+            toast(
+              'Could not record interrupted changes. Sign the project after reviewing the files.',
+            );
+        }
+      }
     } finally {
       if (jobs[r.id] == job) jobs.remove(r.id);
       redraw();
@@ -1114,6 +1224,7 @@ class _DeskState extends State<Desk> {
   DateTime? nextTry;
   final pasted = TextEditingController();
   String compareName = 'Pasted text';
+  String? fileLocator, comparedText;
   Future<void> scanNow({bool scheduled = false, bool stackOnly = false}) async {
     if (scanning ||
         scheduled && nextTry != null && DateTime.now().isBefore(nextTry!))
@@ -1201,7 +1312,11 @@ class _DeskState extends State<Desk> {
     final token = vault.generation,
         records = vault.entries,
         doc = <Obj>[
-          {'title': compareName, 'text': source.text},
+          {
+            'title': compareName,
+            'text': source.text,
+            if (fileLocator != null) 'fileMark': fileLocator,
+          },
         ];
     busy = 'Comparing locally';
     redraw();
@@ -1965,14 +2080,20 @@ class _DeskState extends State<Desk> {
       if (monitorTab == 'Compare') ...[
         field(source, 'Paste code, a prompt or published text', lines: 8),
         flow([
+          action('Paste', K.copy_outlined, () => guard(pasteComparison)),
           action(
             'Choose text or PDF',
             K.folder_open,
             () => guard(() async {
+              final token = vault.generation;
               final file = (await pickFiles()).firstOrNull;
               if (file == null) return;
-              source.text = await textFile(file);
+              final value = await textFile(file);
+              vault.check(token);
+              source.text = value;
               compareName = path.basename(file);
+              comparedText = source.text;
+              fileLocator = readFileMark(file);
               redraw();
             }),
           ),
@@ -2092,9 +2213,9 @@ class _DeskState extends State<Desk> {
     ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: label('Invisible prompt marks'),
+      title: label('Repeat marks in prose'),
       subtitle: hint(
-        'Add a random tag to eligible plain text before signing. Extra characters may affect tokens and replies.',
+        'Every prompt has a marked footer. Extra marks within plain text can affect token usage.',
       ),
       value: promptMarks,
       onChanged: (v) {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:origon/brain.dart';
 import 'package:origon/engine.dart';
+import 'package:origon/file_marks.dart';
 import 'package:origon/main.dart';
 import 'package:origon/practice.dart';
 import 'package:origon/provenance.dart';
@@ -166,6 +167,17 @@ fi
       expect(messageBody(chat.rows.last), startsWith('Uploads now time out'));
       expect(find.text('3 files changed'), findsOneWidget);
       expect(find.textContaining(sha.substring(0, 8)), findsNothing);
+      final paths = (chat.rows.last['files'] as List).map((f) => f['name']);
+      expect(
+        paths,
+        containsAll([
+          'workspace/upload.ts',
+          'workspace/docs/uploads.md',
+          'workspace/tests/upload.test.ts',
+        ]),
+      );
+      final mark = readFileMark(file.resolveSymbolicLinksSync());
+      expect(mark, artifactId(chat.hash, digest(file.readAsStringSync())));
       await shot('git-result');
       await tester.tap(find.text('View changes'));
       for (
@@ -227,6 +239,15 @@ fi
       await send('Add another example, but do not commit.', false);
       expect(git(['rev-parse', 'HEAD']), sha);
       expect(git(['diff', '--name-only']), 'upload.ts');
+      final last = vault.entries.singleWhere((r) => r.chat);
+      expect(
+        readFileMark(file.resolveSymbolicLinksSync()),
+        artifactId(last.hash, digest(file.readAsStringSync())),
+      );
+      expect((last.rows.last['files'] as List).map((f) => f['name']), [
+        'workspace/upload.ts',
+        'response.txt',
+      ]);
       await tester.pumpWidget(const SizedBox());
     },
     skip: Platform.isWindows,

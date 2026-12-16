@@ -21,6 +21,8 @@ A finished file rarely tells you who proposed an idea, what an agent suggested o
 
 Imagine you designed a rhythm matcher. You can show that a specific implementation was in a timestamped version, share your reasoning and keep the rest of the repository private. The recipient can run the verifier themselves.
 
+![Sharing a one-file proof leaves the remaining project paths private](docs/images/file-proof.svg)
+
 ## Verify a file in under a minute
 
 With Git, Node.js and OpenSSL 3 installed, try the [Rhythm example](test/fixtures/Rhythm). The verifier runs offline. No Flutter SDK, model key or vault required.
@@ -47,6 +49,19 @@ Look for **Exact file match** and **Valid project certificate**. Change one byte
   <a href="docs/images/changes.png"><img width="49%" src="docs/images/changes.png" alt="Side-by-side comparison of a change to upload retries"></a>
   <a href="docs/images/certificate.png"><img width="49%" src="docs/images/certificate.png" alt="Independent verification of one disclosed file from Rhythm"></a>
 </p>
+
+## What travels with your work
+
+Every new prompt has a marked, signed footer. Origon signs each captured response and the code blocks it renders. For direct agent edits it records the changed files and adds a locator to supported file metadata. **Copy code** uses a separate clipboard format. Both paths leave the code bytes alone.
+
+Git or a text editor may discard extra metadata. You can still check the signed file digest or [compare an edited fragment](Traceability.md#how-edited-code-is-found).
+
+<details>
+  <summary>See a comparison after renaming variables</summary>
+
+  ![Origon locating shared code patterns and the original signed response](docs/images/trace.png)
+
+</details>
 
 ## Trust and privacy
 

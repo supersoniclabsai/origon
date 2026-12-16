@@ -118,3 +118,55 @@ String reportHtml(Signed r) {
   }
   return '''<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Origon — ${escape(r.title)}</title><style>body{margin:4em auto;max-width:780px;padding:0 22px;font:16px/1.6 system-ui;color:#192038;overflow-wrap:anywhere}section{border-top:1px solid #ddd;margin-top:24px}h3{color:#443ec8}pre{font:inherit;white-space:pre-wrap}code{font:12px monospace}</style><body><h3>Origon · Signed record</h3><h1>${escape(r.title)}</h1><p>${escape(r.first['owner'])} · ${escape(r.id)}</p><code>Ed25519 · ${r.pub}</code><pre>${escape(r.first['notice'])}</pre>$body<hr><p>Reading copy. Verify the signed JSON and compare the public key separately. Local signatures cannot prove legal identity or provider acceptance.</p></body></html>''';
 }
+
+Future<bool> writeMarkedClipboard(String text, String locator) async {
+  if (text.contains('\x00')) return false;
+  final mark = 'OGM1-$locator';
+  if (Platform.isWindows) {
+    final write = DynamicLibrary.executable()
+        .lookupFunction<
+          Int32 Function(Pointer<Utf16>, Pointer<Utf16>),
+          int Function(Pointer<Utf16>, Pointer<Utf16>)
+        >('origon_copy');
+    return using(
+      (arena) =>
+          write(
+            text.toNativeUtf16(allocator: arena),
+            mark.toNativeUtf16(allocator: arena),
+          ) ==
+          1,
+    );
+  }
+  try {
+    return await desktop.invokeMethod<bool>('copyMarked', [text, mark]) ??
+        false;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+Future<String?> clipboardMark() async {
+  String? mark;
+  if (Platform.isWindows) {
+    final read = DynamicLibrary.executable()
+        .lookupFunction<
+          Int32 Function(Pointer<Utf16>),
+          int Function(Pointer<Utf16>)
+        >('origon_clipboard_mark');
+    mark = using((arena) {
+      final buffer = arena<Uint16>(30).cast<Utf16>();
+      return read(buffer) == 1 ? buffer.toDartString(length: 29) : null;
+    });
+  } else {
+    try {
+      mark = await desktop.invokeMethod<String>('clipboardMark');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+  return RegExp(r'^OGM1-([0-9a-f]{24})$').firstMatch(mark ?? '')?[1];
+}

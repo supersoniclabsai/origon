@@ -78,7 +78,7 @@ bool covered(String name) {
 }
 
 typedef _Stats = Map<String, String>;
-_Stats _paths(String root) {
+_Stats _paths(String root, {required bool sourceOnly}) {
   demand(
     Directory(root).resolveSymbolicLinksSync() == root,
     'The project folder moved. Reopen it to sign.',
@@ -92,7 +92,9 @@ _Stats _paths(String root) {
       final rel = '$prefix$name';
       if (entry is Directory) {
         visit(entry.path, '$rel/');
-      } else if (entry is File && covered(rel)) {
+      } else if (entry is File &&
+          covered(rel) &&
+          (!sourceOnly || eligible(name))) {
         final stat = entry.statSync();
         demand(
           stat.type == FileSystemEntityType.file,
@@ -112,28 +114,29 @@ _Stats _paths(String root) {
   return results;
 }
 
-Future<List<Obj>> scanProject(String root) => Isolate.run(() async {
-  final before = _paths(root);
-  final files = <Obj>[];
-  for (final name in before.keys.toList()..sort()) {
-    final full = p.joinAll([root, ...name.split('/')]);
-    demand(
-      File(full).resolveSymbolicLinksSync() == full &&
-          FileSystemEntity.typeSync(full, followLinks: false) ==
-              FileSystemEntityType.file,
-      'A file moved or became a link. Try again.',
-    );
-    final item = await fingerprintFile(full);
-    files.add({...item, 'name': name});
-  }
-  final after = _paths(root);
-  demand(
-    before.length == after.length &&
-        before.keys.every((n) => before[n] == after[n]),
-    'The project changed during signing. Try again.',
-  );
-  return files;
-});
+Future<List<Obj>> scanProject(String root, {bool sourceOnly = false}) =>
+    Isolate.run(() async {
+      final before = _paths(root, sourceOnly: sourceOnly);
+      final files = <Obj>[];
+      for (final name in before.keys.toList()..sort()) {
+        final full = p.joinAll([root, ...name.split('/')]);
+        demand(
+          File(full).resolveSymbolicLinksSync() == full &&
+              FileSystemEntity.typeSync(full, followLinks: false) ==
+                  FileSystemEntityType.file,
+          'A file moved or became a link. Try again.',
+        );
+        final item = await fingerprintFile(full);
+        files.add({...item, 'name': name});
+      }
+      final after = _paths(root, sourceOnly: sourceOnly);
+      demand(
+        before.length == after.length &&
+            before.keys.every((n) => before[n] == after[n]),
+        'The project changed during signing. Try again.',
+      );
+      return files;
+    });
 
 Future<Obj> _newCodeIndex(String root, List<Obj> changed) => Isolate.run(() {
   final index = <String, dynamic>{};

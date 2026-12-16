@@ -9,6 +9,50 @@
 
 static HWND parent=nullptr,child=nullptr;
 static FlutterDesktopViewControllerRef controller=nullptr;
+
+static UINT mark_format() {
+  return RegisterClipboardFormatW(L"Origon.Mark.v1");
+}
+
+static bool put_text(UINT format, const wchar_t *value) {
+  const auto length=(wcslen(value)+1)*sizeof(wchar_t);
+  HGLOBAL buffer=GlobalAlloc(GMEM_MOVEABLE,length);
+  if(!buffer)return false;
+  void *out=GlobalLock(buffer);
+  if(!out){GlobalFree(buffer);return false;}
+  memcpy(out,value,length);
+  GlobalUnlock(buffer);
+  if(SetClipboardData(format,buffer))return true;
+  GlobalFree(buffer);
+  return false;
+}
+
+extern "C" __declspec(dllexport) int origon_copy(const wchar_t *text,const wchar_t *mark) {
+  const UINT format=mark_format();
+  if(!format || !OpenClipboard(parent))return 0;
+  bool ok=EmptyClipboard() && put_text(CF_UNICODETEXT,text) && put_text(format,mark);
+  CloseClipboard();
+  return ok;
+}
+
+extern "C" __declspec(dllexport) int origon_clipboard_mark(wchar_t *out) {
+  const UINT format=mark_format();
+  if(!format || !OpenClipboard(parent))return 0;
+  HANDLE buffer=GetClipboardData(format);
+  bool ok=false;
+  if(buffer && GlobalSize(buffer)>=30*sizeof(wchar_t)){
+    auto *value=static_cast<const wchar_t*>(GlobalLock(buffer));
+    if(value){
+      if(!value[29]){
+        memcpy(out,value,30*sizeof(wchar_t));
+        ok=true;
+      }
+      GlobalUnlock(buffer);
+    }
+  }
+  CloseClipboard();
+  return ok;
+}
 extern "C" __declspec(dllexport) int origon_picker(wchar_t *result, int count,const wchar_t *name,int multiple){
   if(multiple==2){
     BROWSEINFOW info={}; info.hwndOwner=parent;info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;

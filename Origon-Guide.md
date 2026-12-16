@@ -181,9 +181,11 @@ Open your chat and choose **Signed**. A FreeTSA date means the last event has an
 
 **Exact match** checks the compared text against a signed entry or fingerprint. New replies include the full response and each rendered Markdown code block. **Similar code** looks for shared structure after edits and renaming. **Watermark** locates a record using a visible or invisible identifier. **Shared passage** flags matching words. Keep the original file or web page separately. The signed report records the comparison and may include sensitive excerpts.
 
-**Settings → Invisible prompt marks** adds a random identifier to eligible single-line prose before signing. It skips many structured inputs. It can increase token usage or affect the reply. Signing works with either setting.
+Every new prompt carries an invisible ID in its signed footer, even for short messages and structured input. **Settings → Repeat marks in prose** also marks eligible single-line prose. Repetition can change token usage. Retries reuse the original signed prompt.
 
-Choose the fingerprint icon on a response or code block to make a marked **review copy**. Code review copies contain trailing whitespace that can change behavior. Use **Copy code** for executable code. Normal copying, project files and original answers remain unchanged.
+**Copy code** and **Copy message** on an answer put an ID in a separate clipboard format. The text stays clean. Choose **Paste** in Compare to read this metadata. Ordinary paste, Git and other apps can strip it. Use the fingerprint icon only for a review copy. Its trailing spaces and tabs may change code behavior.
+
+For a local agent run, Origon signs the paths, sizes and hashes of eligible source files it observes as new or changed. It adds a locator to file metadata where supported. Open **Signed → Signature details** to check a file against the signed answer. Prefer the original file for byte verification. **Choose text or PDF** also checks for a surviving locator after edits.
 
 ## Monitor public sources
 

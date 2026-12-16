@@ -23,6 +23,8 @@
 - `lib/engine.dart`, `native/` and `Proofs/` implement the vault, event verification, receipts and timestamp checks. The vault serializes writes, checks for external edits and replaces the encrypted file via a temporary file. Unlock checks all records. Large collections will cost more memory and write time because each save rewrites the encrypted snapshot.
 - `lib/monitor.dart` compares downloaded sources against local text. `gateway/` holds the separate admin-managed subscription pilot. Demo mode needs only Python.
 
+- `lib/file_marks.dart` compares eligible sources at CLI boundaries. `native/mark.c` checks file identity and the expected digest before writing a locator outside the source data. The desktop runners offer separate plain-text and Origon clipboard formats. See [traceability](Traceability.md#automatic-marks).
+
 ## Build and test
 
 This release has custom desktop runners. Use the scripts here. The default Flutter-generated Xcode, CMake and Visual Studio workspaces are not included.

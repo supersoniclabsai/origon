@@ -4,6 +4,7 @@ import 'package:unorm_dart/unorm_dart.dart' as norm;
 import 'agents.dart';
 import 'engine.dart';
 import 'trace.dart';
+import 'file_marks.dart';
 import 'brain.dart';
 import 'provenance.dart';
 
@@ -140,6 +141,7 @@ String compareText(
     final raw = article['text'] as String;
     final exact = digest(raw);
     final ids = locators(raw);
+    if (article['fileMark'] is String) ids.add(article['fileMark']);
     final source = unmark(raw);
     final target = codeShapes(source);
     final sw = words(source), v = foldWords(sw);
@@ -212,6 +214,11 @@ String compareText(
           'Exact signed text match',
         if (event['promptSignature'] != null && tags.contains(marker(event)))
           'Fingerprint · ${marker(event)} / ${row['provider']}',
+        if (ids.isNotEmpty &&
+            (row['files'] as List).whereType<Obj>().any(
+              (f) => ids.contains(artifactId(hash, f['digest'])),
+            ))
+          'Invisible artifact watermark · locator only',
         if (ids.contains(hash.substring(0, 24)) ||
             (tag is String && ids.contains(tag)))
           'Invisible watermark found · locator only',

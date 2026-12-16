@@ -9,8 +9,14 @@ import 'icons.dart';
 class Prose extends StatefulWidget {
   final String text;
   final ValueChanged<String> copy;
-  final ValueChanged<String>? review;
-  const Prose(this.text, {required this.copy, this.review, super.key});
+  final ValueChanged<String>? review, copyCode;
+  const Prose(
+    this.text, {
+    required this.copy,
+    this.review,
+    this.copyCode,
+    super.key,
+  });
   @override
   State<Prose> createState() => _ProseState();
 }
@@ -110,7 +116,11 @@ class _ProseState extends State<Prose> {
                 K.fingerprint,
                 () => widget.review!(raw),
               ),
-            iconButton('Copy code', K.copy_outlined, () => widget.copy(raw)),
+            iconButton(
+              'Copy code',
+              K.copy_outlined,
+              () => (widget.copyCode ?? widget.copy)(raw),
+            ),
           ]),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

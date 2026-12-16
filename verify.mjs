@@ -180,7 +180,12 @@ function checkFile(source,expected,candidate) {
     else assert.ok(events.length===1 && ['note','import','copy'].includes(row.type))
     if (['copy','prompt'].includes(row.type)){
       const marker='OG1-'+digest.substring(0,32).toUpperCase()
-      sig(row.text+'\n\n[Origon '+marker+']\nFor '+row.provider+'\n'+row.notice+'\nPublic key '+publicKey,promptSignature)
+      let metadata
+      try {metadata=JSON.parse(row.requestID)} catch {metadata=null}
+      const mark=metadata?.footerMark===1
+        ? String.fromCharCode(0x2063,0x2063,...Array.from(digest.slice(0,24),c=>0xfe00+parseInt(c,16)),0x2063)
+        : ''
+      sig(row.text+'\n\n[Origon '+marker+']\nFor '+row.provider+'\n'+row.notice+mark+'\nPublic key '+publicKey,promptSignature)
       console.log('Signed prompt',marker)
     }else assert.equal(promptSignature,undefined)
     if(bytes!==undefined){

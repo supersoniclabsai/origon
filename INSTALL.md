@@ -43,4 +43,4 @@ For Linux and Windows source builds, follow the [cross-build steps](DEVELOPMENT.
 
 ## Upgrade and recovery
 
-Back up your encrypted vault from Settings and quit Origon before replacing the app. Run one copy per vault. Keep the passphrase safe. Origon cannot recover it. Builds older than 2.5 can discard private project indexes when saving. See [vault locations and backup](Origon-Guide.md#protect-your-vault).
+Back up your encrypted vault from Settings and quit Origon before replacing the app. Run one copy per vault. Keep the passphrase safe. Origon cannot recover it. Use version 2.7 or later after signing a marked prompt. Earlier versions cannot verify the new footer. See [vault locations and backup](Origon-Guide.md#protect-your-vault).

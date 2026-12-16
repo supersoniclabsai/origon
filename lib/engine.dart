@@ -184,8 +184,36 @@ List<int> imprint(Obj e) => sha256.convert([
 ]).bytes;
 String marker(Obj event) =>
     'OG1-' + (event['hash'] as String).substring(0, 32).toUpperCase();
+String _markedRequest(String request) {
+  Obj meta = {};
+  if (request.isNotEmpty) {
+    try {
+      final value = jsonDecode(request);
+      if (value is Obj) {
+        meta = value;
+      } else {
+        meta['sourceRequest'] = request;
+      }
+    } on FormatException {
+      meta['sourceRequest'] = request;
+    }
+  }
+  return jsonEncode({...meta, 'footerMark': 1});
+}
+
+String footerMark(Obj row, Obj event) {
+  try {
+    final meta = jsonDecode(row['requestID']);
+    if (meta is Obj && meta['footerMark'] == 1)
+      return hiddenMark((event['hash'] as String).substring(0, 24));
+  } on FormatException {
+    return '';
+  }
+  return '';
+}
+
 String promptBody(Obj row, Obj event, String pub) =>
-    "${row['text']}\n\n[Origon ${marker(event)}]\nFor ${row['provider']}\n${row['notice']}\nPublic key $pub";
+    "${row['text']}\n\n[Origon ${marker(event)}]\nFor ${row['provider']}\n${row['notice']}${footerMark(row, event)}\nPublic key $pub";
 String wire(Obj event, String pub) {
   final row = jsonDecode(event['payload']);
   return event['promptSignature'] == null
@@ -652,7 +680,9 @@ class Vault {
       'notice': f?['notice'] ?? notice,
       'provider': f?['provider'] ?? provider,
       'model': f?['model'] ?? model,
-      'requestID': request,
+      'requestID': type == 'prompt' || type == 'copy'
+          ? _markedRequest(request)
+          : request,
       'responseID': response,
     };
     final payload = canonical(entry);

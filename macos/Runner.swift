@@ -34,6 +34,23 @@ import PDFKit
         self.channel=FlutterMethodChannel(name:"origon/desktop",binaryMessenger:view.engine.binaryMessenger)
         channel.setMethodCallHandler{ call,result in
             switch call.method {
+            case "copyMarked":
+                guard let values = call.arguments as? [String], values.count == 2 else {
+                    result(false)
+                    return
+                }
+                let board = NSPasteboard.general
+                let item = NSPasteboardItem()
+                let kind = NSPasteboard.PasteboardType("ai.supersoniclabs.origon.v1")
+                guard item.setString(values[0], forType: .string),
+                      item.setString(values[1], forType: kind) else {
+                    result(false)
+                    return
+                }
+                board.clearContents()
+                result(board.writeObjects([item]))
+            case "clipboardMark":
+                result(NSPasteboard.general.string(forType: NSPasteboard.PasteboardType("ai.supersoniclabs.origon.v1")))
             case "save":
                 let p=NSSavePanel();p.nameFieldStringValue=call.arguments as? String ?? "Record.json"
                 result(p.runModal() == .OK ? p.url?.path:nil)

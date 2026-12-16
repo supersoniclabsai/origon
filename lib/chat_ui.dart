@@ -564,6 +564,7 @@ extension ChatInterface on _DeskState {
             gutter: gutter,
             job: job,
             onCopy: copy,
+            onArtifact: copyArtifact,
             onGit: (id) => guard(
               () => changes(
                 id.startsWith('Committed ') ? id.split(' ')[1] : null,
@@ -609,12 +610,14 @@ class ChatTimeline extends StatefulWidget {
   final Job? job;
   final double gutter;
   final ValueChanged<String> onCopy, onPin, onGit;
+  final void Function(String, String)? onArtifact;
   const ChatTimeline({
     required this.record,
     required this.here,
     required this.job,
     required this.gutter,
     required this.onCopy,
+    this.onArtifact,
     required this.onPin,
     required this.onGit,
     super.key,
@@ -691,6 +694,21 @@ class _TimelineState extends State<ChatTimeline> {
                       : null,
                   mine: row['type'] == 'prompt',
                   copy: widget.onCopy,
+                  artifact: widget.onArtifact == null
+                      ? null
+                      : (value) {
+                          final sha = digest(value);
+                          final matched = (row['files'] as List).any(
+                            (f) => f['digest'] == sha,
+                          );
+                          final event = r.events[i]['hash'] as String;
+                          widget.onArtifact!(
+                            value,
+                            matched
+                                ? artifactId(event, sha)
+                                : event.substring(0, 24),
+                          );
+                        },
                   pin: widget.here ? widget.onPin : null,
                   signed: () => widget.onCopy(wire(r.events[i], r.pub)),
                 ),
@@ -724,9 +742,10 @@ class ChatLine extends StatefulWidget {
   final VoidCallback signed;
   final VoidCallback? inspect;
   final ValueChanged<String> copy;
-  final ValueChanged<String>? pin;
+  final ValueChanged<String>? pin, artifact;
   const ChatLine({
     this.locator,
+    this.artifact,
     required this.text,
     required this.git,
     required this.summary,
@@ -821,6 +840,7 @@ class _LineState extends State<ChatLine> {
                 Prose(
                   text,
                   copy: widget.copy,
+                  copyCode: widget.artifact,
                   review: widget.locator == null
                       ? null
                       : (raw) => review(raw, code: true),
@@ -839,7 +859,9 @@ class _LineState extends State<ChatLine> {
                       iconButton(
                         'Copy message',
                         K.copy_outlined,
-                        () => widget.copy(text),
+                        () => (mine
+                            ? widget.copy
+                            : widget.artifact ?? widget.copy)(text),
                       ),
                       if (mine)
                         iconButton(

@@ -4,9 +4,63 @@
 #include <sys/stat.h>
 
 static GtkWindow *window;
+static const char *mark_type = "application/x-origon-mark";
+struct CopyData { gchar *text; gchar *mark; };
+
+static void provide_copy(GtkClipboard*, GtkSelectionData *out, guint type, gpointer data) {
+  auto *copy = static_cast<CopyData*>(data);
+  if (type == 1) {
+    gtk_selection_data_set(out, gtk_selection_data_get_target(out), 8,
+      reinterpret_cast<const guchar*>(copy->mark), 29);
+  } else {
+    gtk_selection_data_set_text(out, copy->text, -1);
+  }
+}
+
+static void clear_copy(GtkClipboard*, gpointer data) {
+  auto *copy = static_cast<CopyData*>(data);
+  g_free(copy->text);
+  g_free(copy->mark);
+  delete copy;
+}
+
+static bool copy_marked(GtkClipboard *board, FlValue *args) {
+  auto *text = fl_value_get_string(fl_value_get_list_value(args, 0));
+  auto *mark = fl_value_get_string(fl_value_get_list_value(args, 1));
+  if (strlen(mark) != 29) return false;
+  auto *data = new CopyData{g_strdup(text), g_strdup(mark)};
+  auto *targets = gtk_target_list_new(nullptr, 0);
+  gtk_target_list_add_text_targets(targets, 0);
+  gtk_target_list_add(targets, gdk_atom_intern_static_string(mark_type), 0, 1);
+  gint count = 0;
+  auto *table = gtk_target_table_new_from_list(targets, &count);
+  bool ok = gtk_clipboard_set_with_data(board, table, count, provide_copy, clear_copy, data);
+  gtk_target_table_free(table, count);
+  gtk_target_list_unref(targets);
+  if (!ok) clear_copy(board, data);
+  else gtk_clipboard_set_can_store(board, nullptr, 0);
+  return ok;
+}
+
 static void handler(FlMethodChannel*,FlMethodCall* call,gpointer) {
  const char *method=fl_method_call_get_name(call);
  auto *args=fl_method_call_get_args(call);
+ if (!g_strcmp0(method, "copyMarked")) {
+   auto *board = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+   g_autoptr(FlValue) ok = fl_value_new_bool(copy_marked(board, args));
+   fl_method_call_respond_success(call, ok, nullptr);
+   return;
+ }
+ if (!g_strcmp0(method, "clipboardMark")) {
+   auto *board = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+   auto *data = gtk_clipboard_wait_for_contents(board, gdk_atom_intern_static_string(mark_type));
+   g_autoptr(FlValue) value = data && gtk_selection_data_get_length(data) == 29
+       ? fl_value_new_string_sized(reinterpret_cast<const char*>(gtk_selection_data_get_data(data)), 29)
+       : fl_value_new_null();
+   if (data) gtk_selection_data_free(data);
+   fl_method_call_respond_success(call, value, nullptr);
+   return;
+ }
  bool folder=g_strcmp0(method,"folder")==0;bool save=g_strcmp0(method,"save")==0;
  if (!folder && !save && g_strcmp0(method,"open")!=0){fl_method_call_respond_not_implemented(call,nullptr);return;}
  auto *p=gtk_file_chooser_native_new(save?"Save":"Choose files",window,

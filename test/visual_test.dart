@@ -226,7 +226,7 @@ void main() {
     await tap(find.text('Ollama only'));
     expect(state.ollamaOnly, true);
     expect(state.agent, 'Ollama');
-    await tap(find.text('Invisible prompt marks'));
+    await tap(find.text('Repeat marks in prose'));
     expect(state.promptMarks, true);
 
     await tester.pumpWidget(const SizedBox());
