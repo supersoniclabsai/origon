@@ -5,37 +5,48 @@
     <radialGradient id="glow">
       <stop stop-color="#7959e5" stop-opacity=".17"/><stop offset="1" stop-color="#7959e5" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="535" x2="763" y1="158" y2="158"><stop stop-color="#8e78dd"/><stop offset="1" stop-color="#7adbb0"/></linearGradient>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="72" x2="224" y1="0" y2="0">
+      <stop stop-color="#a58cf3"/><stop offset="1" stop-color="#7adbb0"/>
+    </linearGradient>
     <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
       <circle cx="3" cy="3" r="1" fill="#fff" opacity=".066"/>
     </pattern>
     <g id="file" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M2 1h10l6 6v14H2zM12 1v6h6M6 12h8M6 16h5"/>
+      <path d="M-8-10H2l6 6v14H-8zM2-10v6h6M-4 1h8M-4 5h5"/>
     </g>
+    <rect id="panel" x="-140" y="-72" width="280" height="144" rx="14"/>
+    <path id="arrow" d="M-7-7 0 0-7 7"/>
     <ellipse id="loop" rx="44" ry="26"/>
   </defs>
   <rect width="1120" height="296" rx="20" fill="#1d1e22"/>
   <rect width="1120" height="296" rx="20" fill="url(#dots)"/>
-  <ellipse cx="470" cy="145" rx="320" ry="145" fill="url(#glow)"/>
-  <g font-family="system-ui, -apple-system, Helvetica, Arial, sans-serif">
-    <g font-weight="600" font-size="19" fill="#eeeef4">
-      <text x="54" y="54">Your project</text><text x="473" y="54" text-anchor="middle">Signed version</text>
-      <text x="799" y="54">Shared proof</text>
+  <g transform="translate(560 148)" font-family="system-ui, -apple-system, Helvetica, Arial, sans-serif">
+    <ellipse rx="320" ry="138" fill="url(#glow)"/>
+    <g font-weight="600" font-size="19" fill="#eeeef4" text-anchor="middle">
+      <text x="-376" y="-96">Your project</text>
+      <text y="-96">Signed version</text>
+      <text x="376" y="-96">Shared proof</text>
     </g>
-    <g fill="none" stroke-width="2">
-      <path d="M235 102h62c45 0 49 56 100 56M235 214h62c45 0 49-56 100-56" stroke="#585965"/>
-      <path d="M235 158h169" stroke="#a58cf3"/>
-      <path d="M535 158h228" stroke="url(#flow)"/>
-      <path d="m755 151 8 7-8 7" stroke="#7adbb0"/>
+    <g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-224-42h24c40 0 42 42 88 42M-224 42h24c40 0 42-42 88-42" stroke="#626171"/>
+      <path d="M-224 0H-72" stroke="#a58cf3"/>
+      <use href="#arrow" x="-72" stroke="#a58cf3"/>
+      <path d="M72 0H224" stroke="url(#flow)"/>
+      <use href="#arrow" x="224" stroke="#7adbb0"/>
     </g>
-    <g color="#9ba0b1"><use href="#file" x="55" y="91"/><use href="#file" x="55" y="203"/></g>
-    <use href="#file" x="55" y="147" color="#c3aeff"/>
-    <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17" fill="#b5b6c1">
-      <text x="92" y="108">tempo.dart</text>
-      <text x="92" y="164" fill="#d5c7ff">README.md</text>
-      <text x="92" y="220">notes.md</text>
+    <g transform="translate(-376 0)">
+      <use href="#panel" fill="#25252d" stroke="#42414f"/>
+      <rect x="-128" y="-19" width="256" height="38" rx="8" fill="#39314f"/>
+      <use href="#file" x="-104" y="-42" color="#9ba0b1"/>
+      <use href="#file" x="-104" color="#c3aeff"/>
+      <use href="#file" x="-104" y="42" color="#9ba0b1"/>
+      <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17" fill="#b5b6c1">
+        <text x="-76" y="-36">tempo.dart</text>
+        <text x="-76" y="6" fill="#d5c7ff">README.md</text>
+        <text x="-76" y="48">notes.md</text>
+      </g>
     </g>
-    <g transform="translate(472 158)" stroke="#b79afa" fill="none" stroke-width="1.7">
+    <g stroke="#b79afa" fill="none" stroke-width="1.7">
       <circle r="60" fill="#2b263c" stroke="#554776"/>
       <use href="#loop"/><use href="#loop" transform="rotate(22.5)"/><use href="#loop" transform="rotate(45)"/>
       <use href="#loop" transform="rotate(67.5)"/><use href="#loop" transform="rotate(90)"/>
@@ -43,13 +54,15 @@
       <path d="m-10 0 7 7 14-15" stroke="#ece4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
     <g fill="#c7b6ff" font-size="16" text-anchor="middle">
-      <text x="474" y="254">Signed on your device</text>
-      <text x="648" y="139">One file disclosed</text>
+      <text y="110">Signed on your device</text>
+      <text x="148" y="-19">One file disclosed</text>
     </g>
-    <rect x="795" y="89" width="272" height="138" rx="13" fill="#252b2d" stroke="#41564d"/>
-    <use href="#file" x="819" y="113" color="#86deb5"/>
-    <text x="856" y="130" fill="#edf5f2" font-size="18" font-weight="600">README.md</text>
-    <text x="819" y="167" fill="#86deb5" font-size="17">+ inclusion proof</text>
-    <text x="819" y="200" fill="#bdc7c5" font-size="16">Verify with the public key</text>
+    <g transform="translate(376 0)">
+      <use href="#panel" fill="#252b2d" stroke="#41564d"/>
+      <use href="#file" x="-104" y="-42" color="#86deb5"/>
+      <text x="-76" y="-36" fill="#edf5f2" font-size="18" font-weight="600">README.md</text>
+      <text x="-114" y="6" fill="#86deb5" font-size="17">+ inclusion proof</text>
+      <text x="-114" y="48" fill="#bdc7c5" font-size="16">Verify with the public key</text>
+    </g>
   </g>
 </svg>

@@ -9,13 +9,13 @@ import 'package:origon/file_marks.dart';
 import 'package:origon/main.dart';
 import 'package:origon/practice.dart';
 import 'package:origon/provenance.dart';
-import 'visual_test.dart' show fonts;
+import 'visual_test.dart' show fonts, readmePreviewSize;
 
 void main() {
   testWidgets(
     'Sign a save and an agent commit, keep the report out of the chat, and honor a one-turn opt-out',
     (tester) async {
-      tester.view.physicalSize = const Size(1180, 800);
+      tester.view.physicalSize = readmePreviewSize;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -205,7 +205,7 @@ fi
       await tester.pumpAndSettle();
       await shot('git-inline');
       expect(tester.takeException(), isNull);
-      tester.view.physicalSize = const Size(1180, 800);
+      tester.view.physicalSize = readmePreviewSize;
       await tester.pumpAndSettle();
       await tester.tap(find.text('History'));
       for (

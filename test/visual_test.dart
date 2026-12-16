@@ -9,6 +9,8 @@ import 'package:origon/main.dart';
 import 'package:origon/brain.dart';
 import 'trace_test.dart' show original, sample;
 
+const readmePreviewSize = Size(1200, 810);
+
 Future<void> fonts() async {
   final material = FontLoader('MaterialIcons')
     ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));

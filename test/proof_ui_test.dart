@@ -7,13 +7,13 @@ import 'package:origon/engine.dart';
 import 'package:origon/desktop.dart';
 import 'package:origon/main.dart';
 import 'package:origon/provenance.dart';
-import 'visual_test.dart' show fonts;
+import 'visual_test.dart' show fonts, readmePreviewSize;
 
 void main() {
   testWidgets(
     'Project signatures, private statements, file proof and verification work at desktop and compact sizes',
     (t) async {
-      t.view.physicalSize = const Size(1200, 810);
+      t.view.physicalSize = readmePreviewSize;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       final temp = Directory.systemTemp.createTempSync('proof-ui');
@@ -148,7 +148,7 @@ void main() {
       desk.publicProof = ProjectProof(raw, vault.cert);
       desk.nav('Proof');
       await shot('proof-small-check');
-      t.view.physicalSize = const Size(1200, 810);
+      t.view.physicalSize = readmePreviewSize;
       desk.zoom = 1.0;
       desk.redraw();
       await shot('proof-check');
