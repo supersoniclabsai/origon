@@ -1,67 +1,58 @@
-# Origon 2.5
+<p align="center">
+  <img src="Resources/Origon.png" width="90" alt="">
+</p>
 
-Origon is a local Flutter workspace for coding agents, project research and signed records. See [the desktop guide](Origon-Guide.md) to try it. All executable targets use Dart AOT, native window hosts and a small C library. There is no browser runtime or required cloud account.
+<h1 align="center">Origon</h1>
 
-## Project signatures
+<p align="center">A signed history of what you build with AI.</p>
 
-See [Project signatures](Project-signatures.md) for the evidence format, trust assumptions, design references and a reproducible signed example. Use 2.5 or later to preserve the private project index when writing a vault.
+<p align="center">
+  <a href="Origon-Guide.md">Desktop guide</a> ·
+  <a href="Project-signatures.md">How verification works</a> ·
+  <a href="DEVELOPMENT.md">Build and test</a>
+</p>
 
-## Code
+Origon is a desktop workspace for macOS, Linux and Windows. Use your coding agents, edit files and record design decisions in one place. Origon signs prompts, replies and project versions with your local key. You can later show that a particular file belonged to a signed version without sharing the rest of the project.
 
-- `lib/provenance.dart` handles project versions and selective file proofs. `lib/visual_match.dart` supports local image comparisons. `lib/proof_ui.dart` presents signing, disclosure and verification.
+![Project signatures in Origon showing a design decision, an agent edit and an editor save in the same version history](docs/images/project-signatures.png)
 
-- `lib/start.dart` renders the bundled desktop guide and chooses draft prompts from local project state. A suggestion never calls a provider. The composer shows any attached excerpts before the user sends them.
+## Try a file proof
 
-- `lib/practice.dart` adds engineering defaults to signed project prompts. Explicit requests and project instructions guide design decisions. The Concise skill informed the documentation rules. Origon leaves project instructions in place.
-- `lib/versioning.dart` uses the Git executable and a temporary index. It checks the branch, paths, staging area and patch before committing. It keeps hooks enabled. The agent reports its own checks. Origon does not execute commands from a model response.
-- `lib/changes.dart` reads file statistics and parses patches. `lib/change_ui.dart` renders the file comparison and history. See [Save and review changes](Origon-Guide.md#git-and-version-history).
-
-- `lib/notebook.dart` and `lib/session.dart` provide device-local draft persistence, scaling and background timestamp retries. The desktop entry point enables the time service. Tests use a disconnected widget by default. Verified evidence is attached to the exact event hash under the write queue, even when a new reply has arrived.
-- `lib/context_ui.dart` manages reference transfers. `lib/prose.dart` uses a local Markdown syntax tree for replies and previews.
-
-- `lib/chat_ui.dart` implements composition, messages and on-demand signature details. `lib/shell.dart` and `lib/art.dart` implement the single sidebar, project menu and shared styles. Fonts are Allo with ss02, Lilex and a Keyline subset from upstream revision 613a1e1f156fcd707c6884830d49d8180b8396e5, including additional project-specific glyphs. Font licenses are in Resources.
-- `lib/project_ui.dart`, `lib/studio.dart` and `lib/brain.dart` handle source tabs, explicit saves, the project graph, task extraction and scoped history. The index is an in-memory cache. No embedding provider runs on file changes.
-- `lib/agents.dart` provides subprocess and HTTP adapters. The harness keeps work asynchronous across threads. CLI tool calls, permission enforcement, billing and additional file reads remain with the CLI. Origon records signed requests and returned text, plus Git HEAD where available. It does not intercept provider internals or attest every intermediate operation.
-- `lib/engine.dart`, `native/` and `Proofs/` implement the vault, event verification, receipts and timestamp checks. The vault serializes writes, checks for external edits and replaces the encrypted file via a temporary file. Unlock checks all records. Large collections will cost more memory and write time because each save rewrites the encrypted snapshot.
-- `lib/monitor.dart` compares downloaded sources against local text. `gateway/` holds the separate admin-managed subscription pilot. Demo mode needs only Python.
-
-## Build and test
-
-This release has custom desktop runners. Use the scripts here. The default Flutter-generated Xcode, CMake and Visual Studio workspaces are not included.
-
-Install Git for the integration tests. The build used Flutter 3.50 with Dart 3.14, the engine revision recorded by the matching SDK, Lean from lean-toolchain, macOS on Apple Silicon, Xcode command line tools, OpenSSL 3, Python 3 and Node for the optional verifier.
+The [Rhythm example](test/fixtures/Rhythm) contains two signed versions. The second covers three files. The certificate discloses one of them, `README.md`. You can verify it offline with Node.js and OpenSSL 3, without installing Flutter or connecting an AI account.
 
 ```sh
-flutter pub get
-bash Tools/native.sh
-dart analyze lib test
-flutter test --no-pub
-python3 -B -m unittest discover -s gateway
-node verify.mjs test/time.json
-bash Tools/assemble.sh
-bash Tools/mac.sh
-open build/Origon.app
+git clone https://github.com/supersoniclabsai/origon.git
+cd origon
+demo=test/fixtures/Rhythm
+node verify.mjs "$demo/Rhythm.origon.json" "$(cat "$demo/Public-key.txt")" --file "$demo/README.md"
 ```
 
-Set OPENSSL_PREFIX if OpenSSL is outside Homebrew's Apple Silicon path. Tools/native.sh compiles Lean and extracts the two unboxed functions for native/core.c. This is a local ad-hoc build. Public distribution requires a release signing and notarization pipeline. Run `ORIGON_PREVIEW=1 flutter test --update-goldens` for previews in build using a temporary fictional project.
+The verifier checks both timestamps, the links between versions and the exact bytes of the disclosed file. A renamed copy still matches. Changing a single byte breaks the match.
 
-### Linux and Windows packages
+In the desktop app, open **Tools → Verify**, select [Rhythm.origon.json](test/fixtures/Rhythm/Rhythm.origon.json) and use **Check file** with the [sample README](test/fixtures/Rhythm/README.md). For real projects, get the expected public key from the signer through a separate trusted channel.
 
-1. Run the Mac build above for common assets, then `bash Tools/kernels.sh`. Each target must have its own kernel. Dart folds OS checks at compile time.
-2. On Linux x86_64, use Linux and Windows x64 release engine archives matching the Flutter engine. This build used 371f77202a73e8dff57a8b3bff75bca55c090aee. Unpack into linux-x64/ and windows-x64/ alongside this project. The files expected are listed in Tools/cross-native.sh and Tools/package-cross.sh.
-3. Use GCC, GTK 3 development headers, pkg-config, static Linux OpenSSL, MinGW-w64 POSIX and a matching mingw64/include and mingw64/lib/libcrypto.a. Provide Wine 10 and Xvfb for the Windows snapshot tool. Set ICU_DATA to the engine icudtl.dat. Copy the Mac build assets and target kernels preserving the build/ paths. Run `bash Tools/package-cross.sh`. You may run the Windows snapshot command separately under Wine 10 on another machine with the same paths.
-4. Distribute ldist and wdist whole. Smoke-test on the real deployment target before release. The engineering builds use the GTK and Win32 embedding APIs directly. They are portable folders, without an installer, auto-updater or publisher signature.
+<details>
+  <summary>View the sample certificate</summary>
 
-### Verification boundary
+  ![Verified certificate for Rhythm version 2, including two timestamps and the disclosed README](docs/images/certificate.png)
 
-The Lean theorem in Proofs/Sequence.lean covers event order, slot number, equality of the metadata and predecessor checks supplied by the caller. It does not prove the Dart decoder, compilation chain, cryptography, TSA, identity, memory relevance or model output. Verify an exported record, minimized receipt or signed prompt using Node and a separately trusted public key.
+</details>
 
-```sh
-node verify.mjs record.json "EXPECTED_PUBLIC_KEY"
-```
+## Work on a project
 
-OpenSSL with RFC 3161 support is needed for stamped events. A receipt vouches for a signing key's commitment to a final event hash. The full JSON is needed to reconstruct the event history. Review the signed JSON separately before sharing.
+1. **Open a trusted folder.** Origon indexes supported files locally. Automatic Git is on by default. It reuses an existing repository or initializes one if needed. Review [Git behavior](Origon-Guide.md#git-and-version-history) before opening a shared checkout.
+2. **Choose an agent.** Connect an installed CLI such as Codex, Claude Code or Gemini CLI, use an API key, or run a local model through Ollama. Review the destination and attached context before sending. [Agent setup](Origon-Guide.md#connect-an-agent)
+3. **Record your contribution.** Editor saves and completed local agent edit sessions can create signed versions. Open the project menu and choose **Project signatures → Sign version** to capture external changes or describe a decision in your own words.
+4. **Share selectively.** Export a certificate with no file names, prove one file, or include the full list of covered paths and fingerprints. Source contents and chats stay out of the certificate. [Export options](Origon-Guide.md#share-a-project-certificate)
 
-## Design references
+## What a signature establishes
 
-Clubin informed the panel layout, fonts and Keyline treatment. Origon uses an original Flutter implementation. [T3 Code](https://github.com/pingdotgg/t3code) informed editor and agent coexistence. [OpenCode](https://opencode.ai/docs/console/harnesses/) informed provider choices. [Unreal Agent](https://github.com/unreallabsai/unreal-agent) informed asynchronous work and context accounting. The project index and memory adapt ideas from the local business-map and Laui research and [OptMem](https://github.com/VictorTaelin/OptMem). Origon uses its own deterministic excerpts and preserves signed originals until deletion. It does not install OptMem, copy its source or change any project agent instructions.
+A valid signature links an exact record to a key. An independently verified timestamp supports that the record existed by the indicated time. Signing names and contribution statements are self-declared. The evidence alone cannot establish identity, human authorship, exclusive ownership or whether a provider retained a request.
+
+The encrypted vault stays on your device. With automatic timestamps enabled, FreeTSA receives each signed event's hash and sees the connection IP. Your selected agent or provider receives the inputs you send. [Privacy and verification limits](Project-signatures.md)
+
+## Development
+
+Origon 2.5 uses Flutter, native desktop runners and a C library. The [developer guide](DEVELOPMENT.md) covers Apple Silicon builds, Linux and Windows x64 packaging, Lean proofs and the test suite. The [credits gateway](gateway/README.md) is an optional pilot.
+
+Use one running instance per vault. Back up the vault before upgrading. Builds older than 2.5 can discard the private project index when saving.

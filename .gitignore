@@ -12,3 +12,15 @@ wdist/
 linux-x64/
 windows-x64/
 mingw64/
+
+# Local configuration, keys and exported records
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.origon.json
+!test/fixtures/**/*.origon.json
+*.receipt.json
+Origon-*.json
